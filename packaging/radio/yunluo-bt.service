@@ -1,0 +1,12 @@
+[Unit]
+Description=Yunluo MT6631 H4 BlueZ bridge
+Requires=yunluo-radio.service
+After=yunluo-radio.service yunluo-console.service yunluo-wifi.service
+ConditionPathExists=!/etc/yunluo-radio.disabled
+[Service]
+Type=simple
+ExecStartPre=/usr/local/lib/yunluo/radio/wait.sh panel
+ExecStart=/usr/bin/python3 -I -u /usr/local/lib/yunluo/radio/bt_bridge_syncfix.py --run
+TimeoutStartSec=40
+[Install]
+WantedBy=multi-user.target

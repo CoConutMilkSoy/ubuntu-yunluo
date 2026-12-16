@@ -1,0 +1,1 @@
+SUBSYSTEM=="misc", KERNEL=="rfkill", GROUP="yunluo", MODE="0660"

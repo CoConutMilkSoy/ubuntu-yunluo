@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$ROOT"
+b=$OUT/kernel
+x=$(mktemp -d "$OUT/extra.XXXXXX")
+for n in yun_guard yun_backlight; do mkdir "$x/$n";cp drivers/$n/Makefile drivers/$n/$n.c "$x/$n/";done
+cp drivers/yun_guard/policy.h "$x/yun_guard/"
+mkdir "$x/gpu";cp -r drivers/panfrost/* "$x/gpu/"
+mkdir "$x/gauge";cp packaging/gauge/Makefile kernel/vic/drivers/power/supply/{mtk_battery*,mt6358-gauge}.c "$x/gauge/"
+patch --batch --fuzz=0 "$x/gauge/mtk_battery_daemon.c" <patches/kernel-gauge.diff
+patch --batch --fuzz=0 "$x/gauge/mtk_battery.c" <patches/kernel-bms.diff
+while read -r n rev; do [[ $(git -C "kernel/external/connectivity/$n" rev-parse HEAD) == "$rev" ]] || { echo "Source mismatch: $n";exit 1; };mkdir "$x/$n";git -C "kernel/external/connectivity/$n" archive HEAD|tar -xf - -C "$x/$n";done <packaging/connectivity.lock
+build(){ make -C "$KERNEL_SRC" O="$b" PYTHON=python3 -j"$JOBS" M="$x/$1" KERNEL_SRC="$KERNEL_SRC" KERNEL_OUT="$b" "${@:2}" modules; }
+build gauge
+build yun_guard
+build yun_backlight
+build gpu CONFIG_DRM_SCHED=m CONFIG_DRM_PANFROST=m
+build common MTK_PLATFORM=mt6789 TARGET_BOARD_PLATFORM_WMT=mt6789
+build bt_mt66xx/wmt BT_PLATFORM=connac1x MODULE_ROOT="$x/bt_mt66xx/wmt" WMT_SRC_FOLDER="$x/common" KBUILD_EXTRA_SYMBOLS="$x/common/Module.symvers"
+export KCFLAGS="$KCFLAGS -I$x/common/common_main/include -I$x/common/common_main/linux/include -I$x/common/debug_utility -I$x/wlan_adaptor/include"
+build wlan_adaptor ADAPTOR_MODULE_NAME=wmt_chrdev_wifi DRIVER_ROOT="$x/wlan_adaptor" KBUILD_EXTRA_SYMBOLS="$x/common/Module.symvers"
+build wlan_gen4m DRIVER_ROOT="$x/wlan_gen4m" CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 MTK_ANDROID_WMT=y MTK_WLAN_SERVICE=yes WIFI_IP_SET=1 MTK_ANDROID_EMI=y KBUILD_EXTRA_SYMBOLS="$x/common/Module.symvers $x/wlan_adaptor/Module.symvers"
+
+find "$x" -name '*.ko'|sort >"$OUT/drivers.list"
+test "$(wc -l <"$OUT/drivers.list")" = 9

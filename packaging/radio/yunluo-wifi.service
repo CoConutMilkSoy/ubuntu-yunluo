@@ -1,0 +1,14 @@
+[Unit]
+Description=Yunluo Wi-Fi power and interface
+Requires=yunluo-radio.service
+After=yunluo-radio.service
+ConditionPathExists=!/etc/yunluo-radio.disabled
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -ec 'test -d /sys/class/net/wlan0 || echo 1 > /dev/wmtWifi'
+ExecStart=/usr/local/lib/yunluo/radio/wait.sh wifi
+ExecStart=/usr/sbin/ip link set wlan0 up
+RemainAfterExit=yes
+TimeoutStartSec=60
+[Install]
+WantedBy=multi-user.target

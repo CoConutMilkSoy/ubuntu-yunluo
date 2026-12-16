@@ -1,0 +1,10 @@
+[Unit]
+Description=Yunluo GPU platform modules and Panfrost
+After=local-fs.target systemd-modules-load.service
+Before=yunluo-console.service
+ConditionPathExists=!/etc/yunluo-gpu.disabled
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/yunluo/gpu/load-gpu
+TimeoutStartSec=45
+RemainAfterExit=yes

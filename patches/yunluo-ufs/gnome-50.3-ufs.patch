@@ -1,0 +1,28 @@
+--- a/panels/system/about/cc-system-details-window.c
++++ b/panels/system/about/cc-system-details-window.c
+@@ -399,7 +399,24 @@
+           continue;
+         }
+ 
+-      total_size += udisks_drive_get_size (drive);
++      /* UFS LUNs can share a single Drive reporting the boot LUN size.
++       * Count each Drive once, using its largest whole-disk block size. */
++      const char *path = g_dbus_object_get_object_path (G_DBUS_OBJECT (l->data));
++      guint64 size = udisks_drive_get_size (drive);
++
++      for (GList *item = objects; item != NULL; item = item->next)
++        {
++          UDisksObject *object = UDISKS_OBJECT (item->data);
++          UDisksBlock *block = udisks_object_peek_block (object);
++
++          if (!block || udisks_object_peek_partition (object) ||
++              g_strcmp0 (udisks_block_get_drive (block), path) != 0)
++            continue;
++
++          size = MAX (size, udisks_block_get_size (block));
++        }
++
++      total_size += size;
+     }
+ 
+   if (total_size > 0)

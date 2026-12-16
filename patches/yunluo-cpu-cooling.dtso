@@ -1,0 +1,20 @@
+/dts-v1/;
+/plugin/;
+/* Offline candidate. Preserve stock critical trip, add a separate passive trip. */
+&cpu0 { #cooling-cells = <2>; };
+&cpu6 { #cooling-cells = <2>; };
+&{/thermal-zones/soc_max} {
+ polling-delay = <1000>;
+ polling-delay-passive = <250>;
+ trips {
+  cpu_limit: cpu-passive {
+   temperature = <70000>;
+   hysteresis = <5000>;
+   type = "passive";
+  };
+ };
+ cooling-maps {
+  cpu-little { trip = <&cpu_limit>; cooling-device = <&cpu0 0 0xffffffff>; };
+  cpu-big { trip = <&cpu_limit>; cooling-device = <&cpu6 0 0xffffffff>; };
+ };
+};

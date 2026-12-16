@@ -1,0 +1,11 @@
+--- a/mtk_battery.c
++++ b/mtk_battery.c
+@@ -955,7 +955,7 @@
+ 
+ 	bs_data = &gm->bs_data;
+ 	bs_data->bms_psd.name = "bms",
+-	bs_data->bms_psd.type = POWER_SUPPLY_TYPE_BATTERY;
++	bs_data->bms_psd.type = POWER_SUPPLY_TYPE_UNKNOWN;
+ 	bs_data->bms_psd.properties = bms_props;
+ 	bs_data->bms_psd.num_properties = ARRAY_SIZE(bms_props);
+ 	bs_data->bms_psd.get_property = bms_psy_get_property;

@@ -1,0 +1,10 @@
+[Unit]
+Description=Yunluo touchscreen after GDM enables DSI
+After=gdm.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/yunluo/touch-init.sh
+RemainAfterExit=yes
+TimeoutStartSec=55
+[Install]
+WantedBy=graphical.target

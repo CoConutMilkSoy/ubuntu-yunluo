@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+cd /usr/local/lib/yunluo/gpu
+[ "$(uname -r)" = 5.10.243-android12-9-gd92da041e3ad ]
+[ ! -d /sys/module/mali_kbase_mt6789 ]
+[ ! -e /dev/mali0 ]
+sha256sum -c SHA256SUMS >/dev/null
+while IFS= read -r file; do
+ name=$(printf '%s' "${file%.ko}" | tr - _)
+ if [ ! -d "/sys/module/$name" ]; then /usr/sbin/insmod "./modules/$file"; fi
+done < load.order
+for n in $(seq 1 20); do
+ if [ -c /dev/dri/renderD128 ] && [ "$(basename "$(readlink -f /sys/class/drm/renderD128/device/driver)")" = panfrost ]; then exit 0; fi
+ sleep 0.5
+done
+exit 1

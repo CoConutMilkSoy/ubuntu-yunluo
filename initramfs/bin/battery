@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+p=${1:-/sys/class/power_supply}
+readval() { IFS= read -r value < "$1" || return 1; printf '%s' "$value"; }
+cap=$(readval "$p/battery/capacity")
+uv=$(readval "$p/battery/voltage_now")
+t=$(readval "$p/battery/temp")
+status=$(readval "$p/battery/status")
+usb=$(readval "$p/usb/online")
+[ "$cap" -ge 0 ] && [ "$cap" -le 100 ] && [ "$uv" -gt 0 ] && [ -n "$status" ] || exit 2
+case $usb in 0|1) ;; *) exit 2;; esac
+case $t in -*) sign=-; t=${t#-};; *) sign=;; esac
+printf 'battery=%s%% voltage=%smV temperature=%s%d.%dC status=%s usb_online=%s\n' "$cap" "$((uv/1000))" "$sign" "$((t/10))" "$((t%10))" "$status" "$usb"

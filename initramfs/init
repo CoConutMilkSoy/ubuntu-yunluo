@@ -1,0 +1,31 @@
+#!/bin/sh
+export PATH=/bin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs tmpfs /dev
+mdev -s
+while read -r mod; do
+ name=$(echo "${mod%.ko}" | tr - _)
+ [ -d "/sys/module/$name" ] || insmod "/lib/modules/$mod" || echo "$mod" >> /tmp/failed
+done < /load.order
+until [ -d /sys/class/udc/musb-hdrc ]; do sleep 1; done
+setup() {
+ mount -t configfs configfs /config || return 1
+ mkdir /config/usb_gadget/test || return 1
+ cd /config/usb_gadget/test || return 1
+ echo 0x1d6b > idVendor
+ echo 0x0104 > idProduct
+ mkdir strings/0x409 configs/c.1 functions/acm.usb0 || return 1
+ echo yunluo-battery > strings/0x409/product
+ echo Linux > strings/0x409/manufacturer
+ ln -s functions/acm.usb0 configs/c.1/acm.usb0 || return 1
+ echo musb-hdrc > UDC || return 1
+ cd /
+}
+setup
+until [ -c /dev/ttyGS0 ]; do mdev -s; sleep 1; done
+while :; do
+ { uname -r; /bin/battery || ls /sys/class/power_supply; } >/dev/ttyGS0 2>&1
+ sleep 2
+done

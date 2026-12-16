@@ -1,0 +1,11 @@
+--- a/drivers/power/supply/mtk_battery_daemon.c
++++ b/drivers/power/supply/mtk_battery_daemon.c
+@@ -4988,7 +4988,7 @@
+ 
+ bool is_daemon_support(struct mtk_battery *gm)
+ {
+-	bool is_support = true;
++	bool is_support = false;
+ 
+ 	pr_notice("%s: is_support = %d\n", __func__, is_support);
+ 	return is_support;

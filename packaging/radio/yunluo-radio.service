@@ -1,0 +1,14 @@
+[Unit]
+Description=Yunluo WMT and firmware agent
+After=local-fs.target systemd-modules-load.service
+Before=yunluo-console.service
+ConditionPathExists=!/etc/yunluo-radio.disabled
+[Service]
+Type=simple
+RuntimeDirectory=yun-radio
+RuntimeDirectoryMode=0700
+ExecStart=/usr/local/lib/yunluo/radio/init.sh
+ExecStartPost=/usr/local/lib/yunluo/radio/wait.sh ready
+TimeoutStartSec=40
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,121 @@
+--- a/panfrost_features.h
++++ b/panfrost_features.h
+@@ -39,6 +39,8 @@
+ 	HW_FEATURE_TLS_HASHING,
+ 	HW_FEATURE_THREAD_GROUP_SPLIT,
+ 	HW_FEATURE_3BIT_EXT_RW_L2_MMU_CONFIG,
++	HW_FEATURE_IDVS_GROUP_SIZE,
++	HW_FEATURE_CLEAN_ONLY_SAFE,
+ };
+ 
+ #define hw_features_t600 (\
+@@ -271,6 +273,17 @@
+ 	BIT_ULL(HW_FEATURE_AARCH64_MMU) | \
+ 	BIT_ULL(HW_FEATURE_TLS_HASHING) | \
+ 	BIT_ULL(HW_FEATURE_3BIT_EXT_RW_L2_MMU_CONFIG))
++
++#define hw_features_g57 (BIT_ULL(HW_FEATURE_JOBCHAIN_DISAMBIGUATION) | \
++	BIT_ULL(HW_FEATURE_PWRON_DURING_PWROFF_TRANS) | \
++	BIT_ULL(HW_FEATURE_XAFFINITY) | \
++	BIT_ULL(HW_FEATURE_FLUSH_REDUCTION) | \
++	BIT_ULL(HW_FEATURE_PROTECTED_MODE) | \
++	BIT_ULL(HW_FEATURE_PROTECTED_DEBUG_MODE) | \
++	BIT_ULL(HW_FEATURE_COHERENCY_REG) | \
++	BIT_ULL(HW_FEATURE_AARCH64_MMU) | \
++	BIT_ULL(HW_FEATURE_IDVS_GROUP_SIZE) | \
++	BIT_ULL(HW_FEATURE_CLEAN_ONLY_SAFE))
+ 
+ #define hw_features_g31 (\
+ 	BIT_ULL(HW_FEATURE_JOBCHAIN_DISAMBIGUATION) | \
+--- a/panfrost_issues.h
++++ b/panfrost_issues.h
+@@ -125,6 +125,9 @@
+ 	 * kernel must fiddle with L2 caches to prevent data leakage */
+ 	HW_ISSUE_TGOX_R1_1234,
+ 
++	HW_ISSUE_TTRX_2968_TTRX_3162,
++	HW_ISSUE_TTRX_3076,
++	HW_ISSUE_TTRX_3485,
+ 	HW_ISSUE_END
+ };
+ 
+@@ -228,6 +231,10 @@
+ 	BIT_ULL(HW_ISSUE_T76X_3953) | \
+ 	BIT_ULL(HW_ISSUE_TMIX_8438))
+ 
++#define hw_issues_g57 (BIT_ULL(HW_ISSUE_TTRX_2968_TTRX_3162) | \
++	BIT_ULL(HW_ISSUE_TTRX_3076))
++#define hw_issues_g57_r0p0 BIT_ULL(HW_ISSUE_TTRX_3485)
++
+ #define hw_issues_g31 0
+ 
+ #define hw_issues_g31_r1p0 (\
+--- a/panfrost_gpu.c
++++ b/panfrost_gpu.c
+@@ -2,6 +2,7 @@
+ /* Copyright 2018 Marty E. Plummer <hanetzer@startmail.com> */
+ /* Copyright 2019 Linaro, Ltd., Rob Herring <robh@kernel.org> */
+ /* Copyright 2019 Collabora ltd. */
++#include <linux/of.h>
+ #include <linux/bitfield.h>
+ #include <linux/bitmap.h>
+ #include <linux/delay.h>
+@@ -206,6 +207,8 @@
+ 	GPU_MODEL(g52, 0x7002),
+ 	GPU_MODEL(g31, 0x7003,
+ 		GPU_REV(g31, 1, 0)),
++	GPU_MODEL(g57, 0x9001, GPU_REV(g57, 0, 0)),
++	GPU_MODEL(g57, 0x9003, GPU_REV(g57, 0, 0)),
+ };
+ 
+ static void panfrost_gpu_init_features(struct panfrost_device *pfdev)
+@@ -365,7 +368,8 @@
+ 
+ 	dma_set_max_seg_size(pfdev->dev, UINT_MAX);
+ 
+-	irq = platform_get_irq_byname(to_platform_device(pfdev->dev), "gpu");
++	irq = platform_get_irq_byname(to_platform_device(pfdev->dev),
++		of_device_is_compatible(pfdev->dev->of_node, "mediatek,mali") ? "GPU" : "gpu");
+ 	if (irq <= 0)
+ 		return -ENODEV;
+ 
+--- a/panfrost_job.c
++++ b/panfrost_job.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0
+ /* Copyright 2019 Linaro, Ltd, Rob Herring <robh@kernel.org> */
+ /* Copyright 2019 Collabora ltd. */
++#include <linux/of.h>
+ #include <linux/delay.h>
+ #include <linux/interrupt.h>
+ #include <linux/io.h>
+@@ -605,7 +606,8 @@
+ 
+ 	spin_lock_init(&js->job_lock);
+ 
+-	irq = platform_get_irq_byname(to_platform_device(pfdev->dev), "job");
++	irq = platform_get_irq_byname(to_platform_device(pfdev->dev),
++		of_device_is_compatible(pfdev->dev->of_node, "mediatek,mali") ? "JOB" : "job");
+ 	if (irq <= 0)
+ 		return -ENODEV;
+ 
+--- a/panfrost_mmu.c
++++ b/panfrost_mmu.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier:	GPL-2.0
+ /* Copyright 2019 Linaro, Ltd, Rob Herring <robh@kernel.org> */
+ 
++#include <linux/of.h>
+ #include <drm/panfrost_drm.h>
+ 
+ #include <linux/atomic.h>
+@@ -684,7 +685,8 @@
+ {
+ 	int err, irq;
+ 
+-	irq = platform_get_irq_byname(to_platform_device(pfdev->dev), "mmu");
++	irq = platform_get_irq_byname(to_platform_device(pfdev->dev),
++		of_device_is_compatible(pfdev->dev->of_node, "mediatek,mali") ? "MMU" : "mmu");
+ 	if (irq <= 0)
+ 		return -ENODEV;
+ 

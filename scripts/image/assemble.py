@@ -1,0 +1,93 @@
+"""Assemble only the modules referenced by the device boot and service lists."""
+import ctypes as C
+import gzip, hashlib, os, shutil, struct, subprocess as sp, sys, tempfile, uuid
+from pathlib import Path as P
+
+if not __debug__:
+    raise SystemExit('Python assertions required')
+out = P(os.environ['OUT'])
+b = out/'kernel'
+images = out/'images'
+k = (b/'include/config/kernel.release').read_text().strip()
+run = lambda *args, **kw: sp.run(args, check=True, **kw)
+run('sha256sum', '--quiet', '-c', 'SHA256SUMS', cwd='runtime')
+work = P(tempfile.mkdtemp(dir=out, prefix='stage.'))
+r = work/'initramfs'
+root = work/'overlay'
+shutil.copytree('packaging/rootfs', root)
+for sub in ['config','sys','proc','dev','tmp','newroot','stage','yun/mod']:
+    (r/sub).mkdir(parents=True, exist_ok=True)
+uid = uuid.UUID(os.environ['ROOT_UUID']) if 'ROOT_UUID' in os.environ else uuid.uuid4()
+init = P('packaging/resolute/init.in').read_text()
+assert init.count('@ROOT_UUID_HEX@') == 1 and k in init
+(r/'init').write_text(init.replace('@ROOT_UUID_HEX@', uid.hex))
+(r/'init').chmod(0o755)
+for name in ['busybox','sh','battery']:
+    dst = r/'yun'/name
+    shutil.copyfile('initramfs/bin/battery' if name=='battery' else 'runtime/busybox',dst)
+    dst.chmod(0o755)
+shutil.copyfile('packaging/resolute/load.order', r/'load.order')
+base = P('usr/local/lib/yunluo')
+extra = P('usr/lib/modules')/k/'extra'
+gpu,radio = (r/'bundle'/base/n for n in ['gpu','radio'])
+for d in [gpu,radio]:shutil.copytree(P('packaging')/d.name,d)
+for f in [gpu/'load-gpu',radio/'init.sh',radio/'wait.sh']: f.chmod(0o755)
+for f in P('runtime/firmware').iterdir():
+    for dest in ([root/'usr/lib/firmware'] if f.name.startswith('novatek') else [root/'usr/lib/firmware',root/'vendor/firmware',radio/'firmware']):
+        dest.mkdir(parents=True, exist_ok=True);shutil.copyfile(f,dest/f.name)
+
+def key(f):return P(f).stem.replace('-','_')
+index={}
+for f in b.rglob('*.ko'):index.setdefault(key(f),[]).append(f)
+for f in (out/'drivers.list').read_text().splitlines():index[key(f)]=[P(f)]
+sym={l.split()[1]:int(l.split()[0],16) for l in (b/'vmlinux.symvers').read_text().splitlines()}
+seen=set(); refs=[]
+for dest,names in [(r/'yun/mod',(r/'load.order').read_text().splitlines()),(gpu/'modules',(gpu/'load.order').read_text().splitlines()),(radio,[n+'.ko' for n in 'btif_drv connadp wmt_drv wmt_chrdev_wifi wlan_drv_gen4m_6789 bt_drv_connac1x'.split()]),(r/'bundle'/extra,['xiaomi_touch.ko','nt36523_touch.ko','yun_backlight.ko'])]:
+    dest.mkdir(exist_ok=True,parents=True)
+    for n in names:
+        src,=index[key(n)];m=dest/n
+        run('llvm-strip','--strip-debug',src,'-o',m)
+        def info(field):return sp.check_output(['modinfo','-F',field,m],text=True).strip()
+        assert info('vermagic').split()[0]==k and key(n) not in seen,n
+        deps=set(info('depends').replace('-','_').split(','))-{''}
+        assert deps<=seen,(n,deps-seen)
+        seen.add(key(n))
+        for opt in ['--show-exports','--show-modversions']:
+            res=sp.run(['modprobe',opt,m],capture_output=True,text=True)
+            if opt=='--show-modversions':res.check_returncode();assert res.stdout.strip()
+            for line in res.stdout.splitlines():
+                c,name=line.split()
+                if opt=='--show-exports':sym.setdefault(name,int(c,16))
+                else:refs.append((n,name,int(c,16)))
+bad=[(n,name) for n,name,c in refs if sym.get(name)!=c]
+assert not bad and len(seen)==187,(len(seen),bad[:5])
+print('ABI OK:',len(seen),'modules,',len(refs),'refs',flush=True)
+def manifest(d,files):
+    with (d/'SHA256SUMS').open('w') as dst:
+        for f in sorted(files):
+            with f.open('rb') as fd:h=hashlib.file_digest(fd,'sha256').hexdigest()
+            dst.write(f'{h}  {f.relative_to(d)}\n')
+for d in [gpu,radio]:manifest(d,[f for f in d.rglob('*') if f.is_file()])
+shutil.copytree(r/'bundle',root,dirs_exist_ok=True)
+for n in ['modules.builtin','modules.builtin.modinfo']:shutil.copyfile(b/n,root/extra.parent/n)
+(root/extra.parent/'modules.order').write_text('extra/xiaomi_touch.ko\nextra/nt36523_touch.ko\nextra/yun_backlight.ko\n')
+units=root/'etc/systemd/system';units.mkdir(parents=True,exist_ok=True)
+for d in [gpu,radio,P('display/gdm'),P('display/wayland')]:
+    for f in d.glob('yunluo-*.service'):shutil.copyfile(f,units/f.name)
+for src,dest in [('display/gdm/yunluo.conf','gdm.service.d/yunluo.conf'),('display/gdm/display.conf','yunluo-bt.service.d/display.conf')]:
+    (units/dest).parent.mkdir(exist_ok=True);shutil.copyfile(src,units/dest)
+for src in ['display/gdm/touch-init.sh','display/wayland/backlight-restore.py']:
+    dest=root/base/P(src).name;shutil.copyfile(src,dest);dest.chmod(0o755)
+d=root/'etc/systemd/user/org.gnome.Shell@.service.d';d.mkdir(parents=True);shutil.copyfile('packaging/resolute/90-yunluo-cursor.conf',d/'90-yunluo-cursor.conf')
+run('tar','--owner=0','--group=0','-czf',images/'drivers.tar.gz','-C',root,'.','-C',r,'yun/mod','load.order')
+(out/'stage.path').write_text(str(work))
+if sys.argv[1]=='drivers':sys.exit(0)
+from boot import pack
+result=work/'release'
+result.mkdir()
+pack(r,images/'Image.gz',result/'boot.img')
+(result/'rootfs.uuid').write_text(str(uid)+'\n')
+run('bash','scripts/image/rootfs.sh',work,str(uid),k)
+manifest(result,[result/n for n in ('rootfs.ext4','boot.img','rootfs.uuid')])
+print('Complete image pair:',result)
+(out/'release.path').write_text(str(result)+'\n')

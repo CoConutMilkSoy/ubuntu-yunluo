@@ -1,0 +1,1 @@
+SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{ID_MODEL}=="YMUS8B2TE2A2C1", ENV{ID_PATH}=="platform-11270000.ufshci-scsi-0:0:0:[01]", ATTR{size}=="8192", ENV{UDISKS_IGNORE}="1"

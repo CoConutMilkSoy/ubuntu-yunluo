@@ -1,0 +1,12 @@
+[Unit]
+Description=Yunluo DRM local login and touchscreen
+After=local-fs.target systemd-user-sessions.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -u /usr/local/lib/yunluo/console.py --show
+Restart=always
+RestartSec=4
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,61 @@
+#!/yun/sh
+export PATH=/yun
+/yun/busybox --install -s /yun
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev || mount -t tmpfs tmpfs /dev
+export HOME=/ TERM=vt100 PS1="yunluo# "
+mdev -s
+for node in null zero random urandom; do [ ! -c /dev/$node ] || chmod 0666 /dev/$node; done
+while read -r mod; do
+ name=$(echo "${mod%.ko}" | tr - _)
+ [ -d "/sys/module/$name" ] || insmod "/yun/mod/$mod" || echo "$mod" >> /tmp/failed
+done < /load.order
+setup() {
+ mount -t configfs configfs /config || return 1
+ mkdir /config/usb_gadget/test || return 1
+ cd /config/usb_gadget/test || return 1
+ echo 0x1d6b > idVendor
+ echo 0x0104 > idProduct
+ mkdir strings/0x409 configs/c.1 functions/acm.usb0 || return 1
+ echo yunluo-console > strings/0x409/product
+ echo Linux > strings/0x409/manufacturer
+ ln -s functions/acm.usb0 configs/c.1/acm.usb0 || return 1
+ echo musb-hdrc > UDC || return 1
+ cd /
+}
+setup || echo USB-not-ready >/dev/kmsg
+rootdev=
+for attempt in $(seq 1 30); do
+ for d in /sys/class/block/*; do
+  grep -qx 'PARTNAME=userdata' "$d/uevent" || continue
+  [ "$(cat "$d/size")" = 226951104 ] || continue
+  dev=/dev/${d##*/}
+  [ -b "$dev" ] || continue
+  id=$(dd if="$dev" bs=1 skip=1128 count=16 2>/dev/null | od -An -tx1 | tr -d '[:space:]')
+  [ "$id" = @ROOT_UUID_HEX@ ] || continue
+  rootdev=$dev
+  break
+ done
+ [ -n "$rootdev" ] && break
+ sleep 1
+done
+if [ -n "$rootdev" ] && mount -t ext4 -o rw,noatime "$rootdev" /newroot && [ -x /newroot/usr/lib/systemd/systemd ] && [ -f /newroot/etc/yunluo-installed ]; then
+ cd /
+ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/yun
+ # RAM-only, leaves the old kernel's matching on-disk drivers untouched.
+ if /yun/mount -t tmpfs -o size=96m,mode=0755 tmpfs /stage && /yun/cp -a /bundle/. /stage/; then
+  for sub in usr/local/lib/yunluo/gpu usr/local/lib/yunluo/radio usr/lib/modules/5.10.243-android12-9-gd92da041e3ad/extra; do
+   /yun/mount -o bind /stage/$sub /newroot/$sub || echo "yunluo: failed to bind $sub" >/dev/kmsg
+  done
+  /yun/umount /stage
+ else
+  echo 'yunluo: RAM module staging failed' >/dev/kmsg
+ fi
+ for fs in config sys dev proc; do
+  if grep -q " /$fs " /proc/mounts; then /yun/mount -o move /$fs /newroot/$fs || { echo mount-move-failed >/dev/kmsg; while :; do sleep 30; done; }; fi
+ done
+ exec /yun/switch_root /newroot /sbin/init
+fi
+echo 'Ubuntu root missing or invalid; no format attempted' >/dev/kmsg
+while :; do sleep 30; done

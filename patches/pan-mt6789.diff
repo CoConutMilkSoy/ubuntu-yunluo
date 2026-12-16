@@ -1,0 +1,274 @@
+--- a/panfrost_gpu.c
++++ b/panfrost_gpu.c
+@@ -109,6 +109,9 @@
+ 			quirks |= SC_LS_ALLOW_ATTR_TYPES;
+ 	}
+ 
++	if (panfrost_has_hw_issue(pfdev, HW_ISSUE_TTRX_2968_TTRX_3162))
++		quirks |= SC_VAR_ALGORITHM;
++
+ 	if (panfrost_has_hw_feature(pfdev, HW_FEATURE_TLS_HASHING))
+ 		quirks |= SC_TLS_HASH_ENABLE;
+ 
+@@ -125,18 +128,7 @@
+ 	gpu_write(pfdev, GPU_TILER_CONFIG, quirks);
+ 
+ 
+-	quirks = gpu_read(pfdev, GPU_L2_MMU_CONFIG);
+-
+-	/* Limit read & write ID width for AXI */
+-	if (panfrost_has_hw_feature(pfdev, HW_FEATURE_3BIT_EXT_RW_L2_MMU_CONFIG))
+-		quirks &= ~(L2_MMU_CONFIG_3BIT_LIMIT_EXTERNAL_READS |
+-			    L2_MMU_CONFIG_3BIT_LIMIT_EXTERNAL_WRITES);
+-	else
+-		quirks &= ~(L2_MMU_CONFIG_LIMIT_EXTERNAL_READS |
+-			    L2_MMU_CONFIG_LIMIT_EXTERNAL_WRITES);
+-
+-	gpu_write(pfdev, GPU_L2_MMU_CONFIG, quirks);
+-
++	/* G57: keep platform L2 settings as in upstream v6.12. */
+ 	quirks = 0;
+ 	if ((panfrost_model_eq(pfdev, 0x860) || panfrost_model_eq(pfdev, 0x880)) &&
+ 	    pfdev->features.revision >= 0x2000)
+@@ -145,6 +137,9 @@
+ 		 pfdev->features.coherency_features == COHERENCY_ACE)
+ 		quirks |= (COHERENCY_ACE_LITE | COHERENCY_ACE) <<
+ 			   JM_FORCE_COHERENCY_FEATURES_SHIFT;
++
++	if (panfrost_has_hw_feature(pfdev, HW_FEATURE_IDVS_GROUP_SIZE))
++		quirks |= JM_DEFAULT_IDVS_GROUP_SIZE << JM_IDVS_GROUP_SIZE_SHIFT;
+ 
+ 	if (quirks)
+ 		gpu_write(pfdev, GPU_JM_CONFIG, quirks);
+--- a/panfrost_regs.h
++++ b/panfrost_regs.h
+@@ -8,6 +8,9 @@
+ #ifndef __PANFROST_REGS_H__
+ #define __PANFROST_REGS_H__
+ 
++#define SC_VAR_ALGORITHM		BIT(29)
++#define JM_IDVS_GROUP_SIZE_SHIFT	16
++#define JM_DEFAULT_IDVS_GROUP_SIZE	0xF
+ #define GPU_ID				0x00
+ #define GPU_L2_FEATURES			0x004	/* (RO) Level 2 cache features */
+ #define GPU_CORE_FEATURES		0x008	/* (RO) Shader Core Features */
+--- a/panfrost_drv.c
++++ b/panfrost_drv.c
+@@ -551,7 +551,10 @@
+ 	struct drm_device *ddev;
+ 	int err;
+ 
+-	pfdev = devm_kzalloc(&pdev->dev, sizeof(*pfdev), GFP_KERNEL);
++	if (!of_machine_is_compatible("mediatek,MT6789") ||
++     !of_device_is_compatible(pdev->dev.of_node, "arm,mali-valhall"))
++  return -ENODEV;
++ pfdev = devm_kzalloc(&pdev->dev, sizeof(*pfdev), GFP_KERNEL);
+ 	if (!pfdev)
+ 		return -ENOMEM;
+ 
+@@ -636,29 +639,8 @@
+ 	.pm_domain_names = NULL,
+ };
+ 
+-static const struct panfrost_compatible amlogic_data = {
+-	.num_supplies = ARRAY_SIZE(default_supplies),
+-	.supply_names = default_supplies,
+-	.vendor_quirk = panfrost_gpu_amlogic_quirk,
+-};
+-
+ static const struct of_device_id dt_match[] = {
+-	/* Set first to probe before the generic compatibles */
+-	{ .compatible = "amlogic,meson-gxm-mali",
+-	  .data = &amlogic_data, },
+-	{ .compatible = "amlogic,meson-g12a-mali",
+-	  .data = &amlogic_data, },
+-	{ .compatible = "arm,mali-t604", .data = &default_data, },
+-	{ .compatible = "arm,mali-t624", .data = &default_data, },
+-	{ .compatible = "arm,mali-t628", .data = &default_data, },
+-	{ .compatible = "arm,mali-t720", .data = &default_data, },
+-	{ .compatible = "arm,mali-t760", .data = &default_data, },
+-	{ .compatible = "arm,mali-t820", .data = &default_data, },
+-	{ .compatible = "arm,mali-t830", .data = &default_data, },
+-	{ .compatible = "arm,mali-t860", .data = &default_data, },
+-	{ .compatible = "arm,mali-t880", .data = &default_data, },
+-	{ .compatible = "arm,mali-bifrost", .data = &default_data, },
+-	{}
++ { .compatible = "mediatek,mali", .data = &default_data }, {}
+ };
+ MODULE_DEVICE_TABLE(of, dt_match);
+ 
+--- a/panfrost_device.c
++++ b/panfrost_device.c
+@@ -38,96 +38,24 @@
+ 	reset_control_assert(pfdev->rstc);
+ }
+ 
+-static int panfrost_clk_init(struct panfrost_device *pfdev)
+-{
+-	int err;
+-	unsigned long rate;
+-
+-	pfdev->clock = devm_clk_get(pfdev->dev, NULL);
+-	if (IS_ERR(pfdev->clock)) {
+-		dev_err(pfdev->dev, "get clock failed %ld\n", PTR_ERR(pfdev->clock));
+-		return PTR_ERR(pfdev->clock);
+-	}
+-
+-	rate = clk_get_rate(pfdev->clock);
+-	dev_info(pfdev->dev, "clock rate = %lu\n", rate);
+-
+-	err = clk_prepare_enable(pfdev->clock);
+-	if (err)
+-		return err;
+-
+-	pfdev->bus_clock = devm_clk_get_optional(pfdev->dev, "bus");
+-	if (IS_ERR(pfdev->bus_clock)) {
+-		dev_err(pfdev->dev, "get bus_clock failed %ld\n",
+-			PTR_ERR(pfdev->bus_clock));
+-		err = PTR_ERR(pfdev->bus_clock);
+-		goto disable_clock;
+-	}
+-
+-	if (pfdev->bus_clock) {
+-		rate = clk_get_rate(pfdev->bus_clock);
+-		dev_info(pfdev->dev, "bus_clock rate = %lu\n", rate);
+-
+-		err = clk_prepare_enable(pfdev->bus_clock);
+-		if (err)
+-			goto disable_clock;
+-	}
+-
+-	return 0;
+-
+-disable_clock:
+-	clk_disable_unprepare(pfdev->clock);
+-
+-	return err;
+-}
+-
+-static void panfrost_clk_fini(struct panfrost_device *pfdev)
+-{
+-	clk_disable_unprepare(pfdev->bus_clock);
+-	clk_disable_unprepare(pfdev->clock);
+-}
+-
+-static int panfrost_regulator_init(struct panfrost_device *pfdev)
+-{
+-	int ret, i;
+-
+-	pfdev->regulators = devm_kcalloc(pfdev->dev, pfdev->comp->num_supplies,
+-					 sizeof(*pfdev->regulators),
+-					 GFP_KERNEL);
+-	if (!pfdev->regulators)
+-		return -ENOMEM;
+-
+-	for (i = 0; i < pfdev->comp->num_supplies; i++)
+-		pfdev->regulators[i].supply = pfdev->comp->supply_names[i];
+-
+-	ret = devm_regulator_bulk_get(pfdev->dev,
+-				      pfdev->comp->num_supplies,
+-				      pfdev->regulators);
+-	if (ret < 0) {
+-		if (ret != -EPROBE_DEFER)
+-			dev_err(pfdev->dev, "failed to get regulators: %d\n",
+-				ret);
+-		return ret;
+-	}
+-
+-	ret = regulator_bulk_enable(pfdev->comp->num_supplies,
+-				    pfdev->regulators);
+-	if (ret < 0) {
+-		dev_err(pfdev->dev, "failed to enable regulators: %d\n", ret);
+-		return ret;
+-	}
+-
+-	return 0;
+-}
+-
+-static void panfrost_regulator_fini(struct panfrost_device *pfdev)
+-{
+-	if (!pfdev->regulators)
+-		return;
+-
+-	regulator_bulk_disable(pfdev->comp->num_supplies, pfdev->regulators);
+-}
+-
++#include <gpufreq_v2.h>
++/* Bring-up only: keep the vendor PM reference while the device is bound.
++ * The devres action runs after IRQ handlers have been released. */
++static void yun_release_power(void *data)
++{
++ if (gpufreq_power_control(POWER_OFF) < 0)
++  dev_err(data, "vendor GPU power release failed\n");
++}
++static int yun_acquire_power(struct panfrost_device *pfdev)
++{
++ int ret;
++ if (!gpufreq_power_ctrl_enable()) return -EPROBE_DEFER;
++ ret = gpufreq_power_control(POWER_ON);
++ if (ret < 0) return ret;
++ ret = devm_add_action_or_reset(pfdev->dev, yun_release_power, pfdev->dev);
++ if (ret) return ret;
++ return gpufreq_get_power_state() == POWER_ON ? 0 : -EIO;
++}
+ static void panfrost_pm_domain_fini(struct panfrost_device *pfdev)
+ {
+ 	int i;
+@@ -212,30 +140,12 @@
+ 
+ 	spin_lock_init(&pfdev->as_lock);
+ 
+-	err = panfrost_clk_init(pfdev);
+-	if (err) {
+-		dev_err(pfdev->dev, "clk init failed %d\n", err);
+-		return err;
+-	}
+-
+-	err = panfrost_devfreq_init(pfdev);
+-	if (err) {
+-		if (err != -EPROBE_DEFER)
+-			dev_err(pfdev->dev, "devfreq init failed %d\n", err);
+-		goto out_clk;
+-	}
+-
+-	/* OPP will handle regulators */
+-	if (!pfdev->pfdevfreq.opp_of_table_added) {
+-		err = panfrost_regulator_init(pfdev);
+-		if (err)
+-			goto out_devfreq;
+-	}
+-
++ err = yun_acquire_power(pfdev);
++ if (err) return err;
+ 	err = panfrost_reset_init(pfdev);
+ 	if (err) {
+ 		dev_err(pfdev->dev, "reset init failed %d\n", err);
+-		goto out_regulator;
++		return err;
+ 	}
+ 
+ 	err = panfrost_pm_domain_init(pfdev);
+@@ -277,12 +187,6 @@
+ 	panfrost_pm_domain_fini(pfdev);
+ out_reset:
+ 	panfrost_reset_fini(pfdev);
+-out_regulator:
+-	panfrost_regulator_fini(pfdev);
+-out_devfreq:
+-	panfrost_devfreq_fini(pfdev);
+-out_clk:
+-	panfrost_clk_fini(pfdev);
+ 	return err;
+ }
+ 
+@@ -294,9 +198,7 @@
+ 	panfrost_gpu_fini(pfdev);
+ 	panfrost_pm_domain_fini(pfdev);
+ 	panfrost_reset_fini(pfdev);
+-	panfrost_devfreq_fini(pfdev);
+-	panfrost_regulator_fini(pfdev);
+-	panfrost_clk_fini(pfdev);
++
+ }
+ 
+ const char *panfrost_exception_name(struct panfrost_device *pfdev, u32 exception_code)

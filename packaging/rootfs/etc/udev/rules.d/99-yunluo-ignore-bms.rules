@@ -1,0 +1,1 @@
+SUBSYSTEM=="power_supply", KERNEL=="bms", ENV{UPOWER_IGNORE}="1"
