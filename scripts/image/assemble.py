@@ -10,7 +10,11 @@ b = out/'kernel'
 images = out/'images'
 k = (b/'include/config/kernel.release').read_text().strip()
 run = lambda *args, **kw: sp.run(args, check=True, **kw)
-run('sha256sum', '--quiet', '-c', 'SHA256SUMS', cwd='runtime')
+# The minimal archive and local DEB pool are maintainer inputs only.
+ledger = P('runtime/SHA256SUMS').read_text().splitlines()
+checks = [l for l in ledger if not l.split('  ',1)[1].startswith(('packages/', 'ubuntu/'))]
+assert len(checks) >= 14
+run('sha256sum','--quiet','-c','-',cwd='runtime',input='\n'.join(checks)+'\n',text=True)
 work = P(tempfile.mkdtemp(dir=out, prefix='stage.'))
 r = work/'initramfs'
 root = work/'overlay'
@@ -79,7 +83,8 @@ for src,dest in [('display/gdm/yunluo.conf','gdm.service.d/yunluo.conf'),('displ
 for src in ['display/gdm/touch-init.sh','display/wayland/backlight-restore.py']:
     dest=root/base/P(src).name;shutil.copyfile(src,dest);dest.chmod(0o755)
 d=root/'etc/systemd/user/org.gnome.Shell@.service.d';d.mkdir(parents=True);shutil.copyfile('packaging/resolute/90-yunluo-cursor.conf',d/'90-yunluo-cursor.conf')
-run('tar','--owner=0','--group=0','-czf',images/'drivers.tar.gz','-C',root,'.','-C',r,'yun/mod','load.order')
+if sys.argv[1] != 'rootfs':
+    run('tar','--owner=0','--group=0','-czf',images/'drivers.tar.gz','-C',root,'.','-C',r,'yun/mod','load.order')
 (out/'stage.path').write_text(str(work))
 if sys.argv[1]=='drivers':sys.exit(0)
 from boot import pack
@@ -87,7 +92,11 @@ result=work/'release'
 result.mkdir()
 pack(r,images/'Image.gz',result/'boot.img')
 (result/'rootfs.uuid').write_text(str(uid)+'\n')
-run('bash','scripts/image/rootfs.sh',work,str(uid),k)
+print('Fresh staging directory:', work, flush=True)
+process = sp.run(['fakeroot', '--', 'bash', 'scripts/image/rootfs.sh', work, str(uid), k])
+if process.returncode:
+    print(f'Rootfs failed (rc={process.returncode}). Preserved: {work}', file=sys.stderr)
+    raise SystemExit(process.returncode)
 manifest(result,[result/n for n in ('rootfs.ext4','boot.img','rootfs.uuid')])
 print('Complete image pair:',result)
 (out/'release.path').write_text(str(result)+'\n')

@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
-case "${1:-}" in kernel|drivers|all) ;; *) echo 'Usage: ./build.sh kernel|drivers|all' >&2; exit 2;; esac
+case "${1:-}" in kernel|drivers|base|rootfs|all) ;; *) echo 'Usage: ./build.sh kernel|drivers|base|rootfs|all' >&2; exit 2;; esac
 [[ $# == 1 ]] || exit 2
-if [[ $1 == all && $EUID != 0 ]];then
- echo 'all requires a privileged, isolated Linux build VM with ARM64 binfmt (see README.md)' >&2;exit 1
+if [[ $1 == base ]]; then exec bash scripts/image/qemu-base.sh; fi
+if [[ $1 == all || $1 == rootfs ]];then
+ for tool in openssl systemctl fakeroot zstd mke2fs e2fsck blkid debugfs depmod; do
+  command -v "$tool" >/dev/null || { echo "Missing build dependency: $tool" >&2; exit 1; }
+ done
+ python3 scripts/image/base.py check
 fi
 umask 022
-export ROOT=$PWD OUT=$PWD/build/yunluo
+profile=${BUILD_PROFILE:-yunluo}
+[[ $profile =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2
+export ROOT=$PWD OUT=$PWD/build/$profile
 # Keep the enclosing project revision out of Kbuild kernelrelease.
 export GIT_CEILING_DIRECTORIES="$PWD/kernel:$PWD/build"
 export PATH="${CLANG_DIR:-$PWD/toolchains/clang-r416183b}/bin:$PATH" ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- KCFLAGS=-D__ANDROID_COMMON_KERNEL__ LOCALVERSION=-android12-9-gd92da041e3ad KBUILD_BUILD_USER=yunluo KBUILD_BUILD_HOST=resolute-lab
@@ -15,6 +21,15 @@ export JOBS=${JOBS:-2} KERNEL_SRC=$PWD/kernel/vic
 [[ $JOBS =~ ^[1-9][0-9]*$ && -f $KERNEL_SRC/Makefile && -x ${CLANG_DIR:-$PWD/toolchains/clang-r416183b}/bin/clang ]] || { echo 'Check JOBS, kernel/vic and CLANG_DIR (README.md)' >&2; exit 1; }
 b=$OUT/kernel; mkdir -p "$b" "$OUT/images" "$OUT/logs"
 exec 9>"$OUT/.build.lock"; flock -n 9 || { echo 'Build in progress' >&2;exit 1; }
+if [[ $1 == rootfs ]]; then
+ for input in kernel/arch/arm64/boot/Image.gz kernel/include/config/kernel.release kernel/vmlinux.symvers kernel/Module.symvers kernel/modules.builtin kernel/modules.builtin.modinfo images/Image.gz drivers.list; do
+  [[ -s $OUT/$input ]] || { echo "Missing $input; run ./build.sh drivers first" >&2; exit 1; }
+ done
+ cmp "$b/arch/arm64/boot/Image.gz" "$OUT/images/Image.gz"
+ gzip -t "$OUT/images/Image.gz"
+ echo 'Reusing kernel and compiled modules (no make)'
+ exec python3 scripts/image/assemble.py rootfs
+fi
 if ! cmp -s configs/resolute-vt.config "$b/.config";then cp configs/resolute-vt.config "$b/.config";fi
 make -C "$KERNEL_SRC" O="$b" -j"$JOBS" PYTHON=python3 olddefconfig
 make -C "$KERNEL_SRC" O="$b" -j"$JOBS" PYTHON=python3 Image.gz
