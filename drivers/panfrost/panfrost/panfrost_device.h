@@ -75,7 +75,19 @@ struct panfrost_compatible {
 	void (*vendor_quirk)(struct panfrost_device *pfdev);
 };
 
+enum panfrost_usage_event { PAN_USAGE_START, PAN_USAGE_DONE, PAN_USAGE_ABORT };
+struct panfrost_usage {
+	spinlock_t lock;
+	unsigned long slots;
+	u64 last, start, base, busy, idle, submitted, completed;
+	u32 percent;
+};
+extern const struct attribute_group *panfrost_usage_groups[];
+void panfrost_usage_event(struct panfrost_device *pfdev, unsigned int slot,
+			  enum panfrost_usage_event event);
+
 struct panfrost_device {
+	struct panfrost_usage usage;
 	struct device *dev;
 	struct drm_device *ddev;
 	struct platform_device *pdev;

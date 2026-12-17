@@ -134,6 +134,8 @@ int panfrost_device_init(struct panfrost_device *pfdev)
 	int err;
 	struct resource *res;
 
+	spin_lock_init(&pfdev->usage.lock);
+	pfdev->usage.start = pfdev->usage.last = ktime_get_ns();
 	mutex_init(&pfdev->sched_lock);
 	INIT_LIST_HEAD(&pfdev->scheduled_jobs);
 	INIT_LIST_HEAD(&pfdev->as_lru_list);

@@ -194,6 +194,7 @@ static void panfrost_job_hw_submit(struct panfrost_job *job, int js)
 	dev_dbg(pfdev->dev, "JS: Submitting atom %p to js[%d] with head=0x%llx",
 				job, js, jc_head);
 
+	panfrost_usage_event(pfdev, js, PAN_USAGE_START);
 	job_write(pfdev, JS_COMMAND_NEXT(js), JS_COMMAND_START);
 }
 
@@ -494,6 +495,7 @@ static irqreturn_t panfrost_job_irq_handler(int irq, void *data)
 		if (status & JOB_INT_MASK_ERR(j)) {
 			enum panfrost_queue_status old_status;
 
+			panfrost_usage_event(pfdev, j, PAN_USAGE_ABORT);
 			job_write(pfdev, JS_COMMAND_NEXT(j), JS_COMMAND_NOP);
 
 			dev_err(pfdev->dev, "js fault, js=%d, status=%s, head=0x%x, tail=0x%x",
@@ -523,6 +525,7 @@ static irqreturn_t panfrost_job_irq_handler(int irq, void *data)
 			job = pfdev->jobs[j];
 			/* Only NULL if job timeout occurred */
 			if (job) {
+				panfrost_usage_event(pfdev, j, PAN_USAGE_DONE);
 				pfdev->jobs[j] = NULL;
 
 				panfrost_mmu_as_put(pfdev, job->file_priv->mmu);
@@ -578,6 +581,7 @@ static void panfrost_reset(struct work_struct *work)
 	spin_lock_irqsave(&pfdev->js->job_lock, flags);
 	for (i = 0; i < NUM_JOB_SLOTS; i++) {
 		if (pfdev->jobs[i]) {
+			panfrost_usage_event(pfdev, i, PAN_USAGE_ABORT);
 			pm_runtime_put_noidle(pfdev->dev);
 			panfrost_devfreq_record_idle(&pfdev->pfdevfreq);
 			pfdev->jobs[i] = NULL;

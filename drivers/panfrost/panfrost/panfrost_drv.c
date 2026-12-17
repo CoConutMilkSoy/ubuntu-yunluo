@@ -655,6 +655,7 @@ static struct platform_driver panfrost_driver = {
 	.driver		= {
 		.name	= "panfrost",
 		.pm	= &panfrost_pm_ops,
+		.dev_groups = panfrost_usage_groups,
 		.of_match_table = dt_match,
 	},
 };
