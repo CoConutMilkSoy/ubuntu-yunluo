@@ -81,8 +81,13 @@ struct panfrost_usage {
 	unsigned long slots;
 	u64 last, start, base, busy, idle, submitted, completed;
 	u32 percent;
+	struct delayed_work dvfs_work;
+	u64 sample_time, sample_busy;
+	bool hot, failed;
 };
 extern const struct attribute_group *panfrost_usage_groups[];
+void panfrost_dvfs_start(struct panfrost_device *pfdev);
+void panfrost_dvfs_stop(struct panfrost_device *pfdev);
 void panfrost_usage_event(struct panfrost_device *pfdev, unsigned int slot,
 			  enum panfrost_usage_event event);
 
