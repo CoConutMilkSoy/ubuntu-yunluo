@@ -11,7 +11,7 @@ echo ubuntu >"$r/etc/hostname"
 touch "$r/etc/cloud/cloud-init.disabled"
 depmod -b "$r" -a "$k"
 python3 scripts/image/account.py "$r"
-systemctl --root="$r" enable yunluo-radio.service yunluo-wifi.service yunluo-bt.service yunluo-touch.service yunluo-backlight.service yunluo-backlight-module.service
+systemctl --root="$r" enable yunluo-radio.service yunluo-wifi.service yunluo-bt.service yunluo-touch.service yunluo-backlight.service yunluo-backlight-module.service yunluo-audio.service
 systemctl --root="$r" is-enabled serial-getty@ttyGS0.service
 [[ $(systemctl --root="$r" get-default) == graphical.target ]]
 [[ -L $r/etc/systemd/system/display-manager.service ]]

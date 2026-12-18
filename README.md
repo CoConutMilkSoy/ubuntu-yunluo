@@ -56,6 +56,12 @@ python3 scripts/image/base.py check
 
 脚本验签 Ubuntu ARM64 内核，在断网的 QEMU 客体中以 root 安装 556 个离线包。按输出路径检查归档，将 `ubuntu-26.04-gnome50-arm64.tar.zst` 和 `SHA256SUMS` 复制到 `runtime/base/`。归档由 Git LFS 跟踪，校验清单由 Git 跟踪。
 
+## 内置扬声器（ALSA / PipeWire）
+
+MT6789 AFE → ADDA → MT6366 模拟输出 → 四路 SIA81xx。GNOME「设置 → 声音」使用 `Internal Speaker`，音量和静音由 PipeWire 控制。UCM 在 `HiFi` 启用阶段接通 ADDA，避免 PCM 探测时没有后端；选择扬声器时启用两路模拟输出及四路功放，切走时关闭功放。
+
+新构建默认打包音频模块和 `yunluo-audio.service`，无需为音频更改启动镜像。首次使用需要安装 `alsa-ucm-conf`，并使用从本机原厂 `vendor` 镜像提取的 `sipa.bin`。固件不纳入 Git；制镜时可用 `YUNLUO_SIPA_FIRMWARE=/绝对路径/sipa.bin ./build.sh rootfs` 带入并校验，或在已安装系统上放入 `/usr/lib/firmware/sipa.bin`（现有 `/vendor/firmware/sipa.bin` 也保留支持）。缺少 UCM 基础包或固件时，服务会跳过加载。需要排查时可用 `systemctl status yunluo-audio.service` 和 `journalctl -b -u yunluo-audio.service`。要跳过下次开机加载，创建 `/etc/yunluo-audio.disabled`。
+
 ## 烧录
 
 适用于已解锁、当前使用 B 槽的 128 GB `yunluo`。电脑需安装 `fastboot` 和 `img2simg`。
@@ -87,7 +93,7 @@ fastboot reboot
 - ☐ 陀螺仪：接入传感器驱动，验证三轴角速度、方向和静止漂移
 - ☐ 霍尔传感器：识别磁吸保护套开合，验证合盖息屏和开盖唤醒
 - ☐ 摄像头：适配前后摄像头，验证预览、拍照和录像
-- ☐ 扬声器：接入 ALSA 与 PipeWire，验证各声道播放、音量调节和静音
+- ☑ 扬声器：接入 ALSA UCM 与 PipeWire，GNOME 内置扬声器输出
 - ☐ 电源键与音量键
 - ☐ USB OTG、外设供电与串口切换
 - ☐ 休眠唤醒、待机功耗与外设恢复

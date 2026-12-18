@@ -1,0 +1,18 @@
+[Unit]
+Description=Yunluo MT6789 internal speaker drivers
+Wants=yunluo-gpu.service
+After=local-fs.target systemd-modules-load.service yunluo-gpu.service
+Before=display-manager.service
+ConditionPathExists=!/etc/yunluo-audio.disabled
+ConditionPathExists=|/vendor/firmware/sipa.bin
+ConditionPathExists=|/usr/lib/firmware/sipa.bin
+ConditionPathExists=/usr/share/alsa/ucm2/ucm.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/yunluo/audio/load-audio
+TimeoutStartSec=45
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

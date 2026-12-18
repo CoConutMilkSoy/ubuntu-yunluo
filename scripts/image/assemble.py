@@ -46,7 +46,22 @@ for f in b.rglob('*.ko'):index.setdefault(key(f),[]).append(f)
 for f in (out/'drivers.list').read_text().splitlines():index[key(f)]=[P(f)]
 sym={l.split()[1]:int(l.split()[0],16) for l in (b/'vmlinux.symvers').read_text().splitlines()}
 seen=set(); refs=[]
-for dest,names in [(r/'yun/mod',(r/'load.order').read_text().splitlines()),(gpu/'modules',(gpu/'load.order').read_text().splitlines()),(radio,[n+'.ko' for n in 'btif_drv connadp wmt_drv wmt_chrdev_wifi wlan_drv_gen4m_6789 bt_drv_connac1x'.split()]),(r/'bundle'/extra,['xiaomi_touch.ko','nt36523_touch.ko','yun_backlight.ko'])]:
+groups = [(r/'yun/mod',(r/'load.order').read_text().splitlines()),(gpu/'modules',(gpu/'load.order').read_text().splitlines()),(radio,[n+'.ko' for n in 'btif_drv connadp wmt_drv wmt_chrdev_wifi wlan_drv_gen4m_6789 bt_drv_connac1x'.split()]),(r/'bundle'/extra,['xiaomi_touch.ko','nt36523_touch.ko','yun_backlight.ko'])]
+audio = root/base/'audio'
+shutil.copytree('packaging/audio', audio)
+(audio/'load-audio').chmod(0o755)
+shutil.copyfile('packaging/resolute/audio.load.order', audio/'load.order')
+packaged = {key(n) for _, names in groups for n in names}
+names = [n for n in (audio/'load.order').read_text().splitlines() if key(n) not in packaged]
+audio_count = len(names)
+groups.append((audio/'modules', names))
+(audio/'kernel.release').write_text(k+'\n')
+if firmware := os.environ.get('YUNLUO_SIPA_FIRMWARE'):
+    data = P(firmware).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == '3ff32b863416186bb46c928d011a19dfaa02d0f94500ed2ccf0ce5601acf77f9', 'Unexpected SIPA firmware'
+    (root/'usr/lib/firmware').mkdir(parents=True, exist_ok=True)
+    (root/'usr/lib/firmware/sipa.bin').write_bytes(data)
+for dest,names in groups:
     dest.mkdir(exist_ok=True,parents=True)
     for n in names:
         src,=index[key(n)];m=dest/n
@@ -64,19 +79,19 @@ for dest,names in [(r/'yun/mod',(r/'load.order').read_text().splitlines()),(gpu/
                 if opt=='--show-exports':sym.setdefault(name,int(c,16))
                 else:refs.append((n,name,int(c,16)))
 bad=[(n,name) for n,name,c in refs if sym.get(name)!=c]
-assert not bad and len(seen)==187,(len(seen),bad[:5])
+assert not bad and len(seen)==187+audio_count,(len(seen),bad[:5])
 print('ABI OK:',len(seen),'modules,',len(refs),'refs',flush=True)
 def manifest(d,files):
     with (d/'SHA256SUMS').open('w') as dst:
         for f in sorted(files):
             with f.open('rb') as fd:h=hashlib.file_digest(fd,'sha256').hexdigest()
             dst.write(f'{h}  {f.relative_to(d)}\n')
-for d in [gpu,radio]:manifest(d,[f for f in d.rglob('*') if f.is_file()])
+for d in [gpu,radio,audio]:manifest(d,[f for f in d.rglob('*') if f.is_file()])
 shutil.copytree(r/'bundle',root,dirs_exist_ok=True)
 for n in ['modules.builtin','modules.builtin.modinfo']:shutil.copyfile(b/n,root/extra.parent/n)
 (root/extra.parent/'modules.order').write_text('extra/xiaomi_touch.ko\nextra/nt36523_touch.ko\nextra/yun_backlight.ko\n')
 units=root/'etc/systemd/system';units.mkdir(parents=True,exist_ok=True)
-for d in [gpu,radio,P('display/gdm'),P('display/wayland')]:
+for d in [gpu,radio,audio,P('display/gdm'),P('display/wayland')]:
     for f in d.glob('yunluo-*.service'):shutil.copyfile(f,units/f.name)
 for src,dest in [('display/gdm/yunluo.conf','gdm.service.d/yunluo.conf'),('display/gdm/display.conf','yunluo-bt.service.d/display.conf')]:
     (units/dest).parent.mkdir(exist_ok=True);shutil.copyfile(src,units/dest)
