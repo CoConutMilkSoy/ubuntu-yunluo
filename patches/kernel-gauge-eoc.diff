@@ -1,0 +1,72 @@
+--- a/mtk_battery_algo.c
++++ b/mtk_battery_algo.c
+@@ -1699,9 +1699,69 @@
+ 		pdata->vbat2_det_voltage3);
+ }
+ 
++/*
++ * Learn the usable full-charge capacity at a charger-confirmed EOC and
++ * rebase the coulomb/OCV reference. This mirrors the daemon's full-charge
++ * calibration without changing charger voltage/current or safety limits.
++ */
++static void fgr_chr_full_int_handler(struct mtk_battery *gm)
++{
++	struct mtk_battery_algo *algo = &gm->algo;
++	int qmax, quse, soc, measured, af;
++	long long rebase;
++	int temp;
++
++	if (gm->bs_data.bat_status != POWER_SUPPLY_STATUS_FULL ||
++	    gm->disableGM30)
++		return;
++	/* Only trust a near-full internal estimate; do not force low SOC to 100. */
++	soc = READ_ONCE(algo->soc);
++	quse = READ_ONCE(algo->quse_tb1);
++	qmax = READ_ONCE(algo->qmax_t_0ma_tb1);
++	if (soc < 9000 || soc > 10000 || quse <= 0 || qmax <= 0 ||
++	    quse > INT_MAX / 100 || qmax > INT_MAX / 100)
++		return;
++	temp = force_get_tbat(gm, true);
++	if (temp < 0 || temp > 45)
++		return;
++
++	/* Scale nominal capacity by the actual full-charge SOC (0.01% units). */
++	measured = (int)((long long)quse * soc / 10000);
++	if (measured <= 0)
++		return;
++	af = (int)((long long)measured * 10000 / qmax);
++	if (af < 9000)
++		af = 9000;
++	if (af > 10000)
++		af = 10000;
++	algo->aging_factor = af;
++	fgr_update_quse(gm, 1);
++
++	algo->car = gauge_get_int_property(GAUGE_PROP_COULOMB);
++	if (algo->quse_tb1 > 0) {
++		rebase = (long long)algo->car * 10000 / algo->quse_tb1;
++		if (rebase > INT_MIN && rebase < INT_MAX)
++			algo->fg_c_d0_dod = (int)rebase;
++	}
++	algo->fg_c_dod = 0;
++	algo->fg_c_soc = 10000;
++	algo->soc = 10000;
++	algo->fg_c_d0_soc = 10000;
++	algo->fg_c_d0_ocv = SOC_to_OCV_c(gm, 10000);
++	algo->ui_soc = 10000;
++	gm->algo_qmax = qmax;
++	gm->aging_factor = af;
++	pr_info_ratelimited("yunluo-eoc: calibrated quse=%d aging=%d soc=100\n",
++		algo->quse_tb1, af);
++}
++
+ void do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
+ {
+ 	switch (intr_num) {
++	case FG_INTR_CHR_FULL:
++		fgr_chr_full_int_handler(gm);
++		fgr_int_end_flow(gm, FG_INTR_CHR_FULL);
++		break;
+ 	case FG_INTR_BAT_TMP_C_HT:
+ 		fgr_temp_c_int_handler(gm);
+ 		fgr_int_end_flow(gm, FG_INTR_BAT_TMP_HT);

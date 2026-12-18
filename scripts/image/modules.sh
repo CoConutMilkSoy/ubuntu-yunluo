@@ -9,6 +9,9 @@ mkdir "$x/gpu";cp -r drivers/panfrost/* "$x/gpu/"
 mkdir "$x/gauge";cp packaging/gauge/Makefile kernel/vic/drivers/power/supply/{mtk_battery*,mt6358-gauge}.c "$x/gauge/"
 patch --batch --fuzz=0 "$x/gauge/mtk_battery_daemon.c" <patches/kernel-gauge.diff
 patch --batch --fuzz=0 "$x/gauge/mtk_battery.c" <patches/kernel-bms.diff
+patch --batch --fuzz=0 "$x/gauge/mtk_battery.c" <patches/kernel-gauge-capacity.diff
+patch --batch --fuzz=0 "$x/gauge/mtk_battery.c" <patches/kernel-gauge-display.diff
+patch --batch --fuzz=0 "$x/gauge/mtk_battery_algo.c" <patches/kernel-gauge-eoc.diff
 while read -r n rev; do [[ $(git -C "kernel/external/connectivity/$n" rev-parse HEAD) == "$rev" ]] || { echo "Source mismatch: $n";exit 1; };mkdir "$x/$n";git -C "kernel/external/connectivity/$n" archive HEAD|tar -xf - -C "$x/$n";done <packaging/connectivity.lock
 build(){ make -C "$KERNEL_SRC" O="$b" PYTHON=python3 -j"$JOBS" M="$x/$1" KERNEL_SRC="$KERNEL_SRC" KERNEL_OUT="$b" "${@:2}" modules; }
 build gauge
