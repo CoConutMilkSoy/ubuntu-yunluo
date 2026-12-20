@@ -1,0 +1,91 @@
+#!/usr/bin/python3
+"""Read-only WUSB3801 monitor for the Redmi Pad (yunluo)."""
+import ctypes as ct
+import fcntl
+import subprocess
+import time
+from pathlib import Path
+
+I2C_RDWR = 0x0707
+I2C_M_RD = 1
+ADDRESS = 0x60
+USB = Path("/sys/class/power_supply/usb")
+SESSION = Path("/run/yun-otg/active")
+PARTNER = Path("/sys/class/typec/port0-partner")
+
+
+class Message(ct.Structure):
+    _fields_ = [("addr", ct.c_uint16), ("flags", ct.c_uint16),
+                ("length", ct.c_uint16), ("buf", ct.c_void_p)]
+
+
+class Transfer(ct.Structure):
+    _fields_ = [("msgs", ct.POINTER(Message)), ("count", ct.c_uint32)]
+
+
+class Port:
+    def __init__(self):
+        self.bus = open("/dev/i2c-0", "rb+", buffering=0)
+        self.index = ct.c_uint8()
+        self.value = ct.c_uint8()
+        self.messages = (Message * 2)(
+            Message(ADDRESS, 0, 1, ct.addressof(self.index)),
+            Message(ADDRESS, I2C_M_RD, 1, ct.addressof(self.value)))
+        self.request = Transfer(self.messages, 2)
+
+    def read(self, register):
+        self.index.value = register
+        if fcntl.ioctl(self.bus, I2C_RDWR, self.request) != 2:
+            raise OSError("Incomplete WUSB3801 transfer")
+        return self.value.value
+
+    def idle(self):
+        return (not SESSION.exists() and not PARTNER.exists()
+                and self.read(0x04) == 0 and self.read(0x02) == 0x24
+                and (USB / "online").read_text().strip() == "0"
+                and (USB / "present").read_text().strip() == "0"
+                and int((USB / "voltage_now").read_text()) < 3500000)
+
+    def accessory(self):
+        # Board-specific observation: 0x72 pulses repeat every ~85 ms.
+        # Require four distinct periods. Never read clear-on-read INT (0x03).
+        if self.read(0x06) != 0x72 or not self.idle():
+            return False
+        deadline = time.monotonic() + 0.85
+        for _ in range(3):
+            # Skip the rest of this pulse, tolerate missed periods on a busy bus.
+            time.sleep(0.05)
+            while time.monotonic() < deadline:
+                if self.read(0x06) == 0x72:
+                    break
+                time.sleep(0.001)
+            else:
+                return False
+            if not self.idle():
+                return False
+        return True
+
+
+def main():
+    port = Port()
+    if port.read(0x01) != 0x16:
+        raise SystemExit("Unexpected Type-C controller")
+    retry_after = 0
+    while True:
+        if SESSION.exists() or PARTNER.exists():
+            retry_after = 0
+            time.sleep(0.5)
+            continue
+        if time.monotonic() < retry_after:
+            time.sleep(0.5)
+            continue
+        if port.accessory():
+            print("Accessory detected, starting USB host", flush=True)
+            result = subprocess.run(["systemctl", "start", "yun-otg.service"], check=False)
+            if result.returncode:
+                retry_after = time.monotonic() + 30
+        time.sleep(0.0075)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,13 @@
+[Unit]
+Description=Redmi Pad automatic OTG detection
+After=systemd-udevd.service
+Before=yun-otg.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/lib/yunluo/yun-otg-auto
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

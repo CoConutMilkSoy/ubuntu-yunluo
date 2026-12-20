@@ -46,6 +46,8 @@ python3 scripts/image/base.py check
 
 输出目录 `build/yunluo/` 自动创建。默认并行度为 2，可用 `JOBS=4` 调整。完整镜像路径见 `build/yunluo/release.path`。
 
+新镜像默认启用 [USB OTG 自动识别](docs/14-USB-OTG.md)。已有旧构建缓存时，先执行 `./build.sh drivers` 编译新增模块，再执行 `./build.sh rootfs`。
+
 ### GNOME 基础归档（维护者）
 
 仅在更新基础系统时需要 QEMU。另装 `qemu-system-arm curl libzstd1 gpgv ubuntu-cloudimage-keyring`，以普通用户执行：
@@ -95,7 +97,7 @@ fastboot reboot
 - ☐ 摄像头：适配前后摄像头，验证预览、拍照和录像
 - ☑ 扬声器：接入 ALSA UCM 与 PipeWire，GNOME 内置扬声器输出
 - ☐ 电源键与音量键
-- ☐ USB OTG、外设供电与串口切换
+- ◐ [USB OTG](docs/14-USB-OTG.md) 自动识别扩展坞、拔出自动关电，鼠标、U 盘读取和充电切换已验证，独立键盘待测
 - ☐ 休眠唤醒、待机功耗与外设恢复
 
 ## 开源协议

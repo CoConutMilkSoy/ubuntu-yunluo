@@ -1,0 +1,12 @@
+[Unit]
+Description=Redmi Pad USB host session
+After=systemd-udevd.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+RuntimeDirectory=yun-otg
+ExecStart=/usr/local/sbin/yun-otg run
+ExecStopPost=/usr/local/sbin/yun-otg cleanup
+TimeoutStartSec=12
+TimeoutStopSec=15

@@ -47,6 +47,10 @@ for f in (out/'drivers.list').read_text().splitlines():index[key(f)]=[P(f)]
 sym={l.split()[1]:int(l.split()[0],16) for l in (b/'vmlinux.symvers').read_text().splitlines()}
 seen=set(); refs=[]
 groups = [(r/'yun/mod',(r/'load.order').read_text().splitlines()),(gpu/'modules',(gpu/'load.order').read_text().splitlines()),(radio,[n+'.ko' for n in 'btif_drv connadp wmt_drv wmt_chrdev_wifi wlan_drv_gen4m_6789 bt_drv_connac1x'.split()]),(r/'bundle'/extra,['xiaomi_touch.ko','nt36523_touch.ko','yun_backlight.ko'])]
+otg = P('drivers/yun_otg')
+if 'yun_otg' not in index:
+    sys.exit('Missing yun_otg.ko; run ./build.sh drivers first')
+groups.append((root/base, ['yun_otg.ko']))
 audio = root/base/'audio'
 shutil.copytree('packaging/audio', audio)
 (audio/'load-audio').chmod(0o755)
@@ -79,7 +83,7 @@ for dest,names in groups:
                 if opt=='--show-exports':sym.setdefault(name,int(c,16))
                 else:refs.append((n,name,int(c,16)))
 bad=[(n,name) for n,name,c in refs if sym.get(name)!=c]
-assert not bad and len(seen)==187+audio_count,(len(seen),bad[:5])
+assert not bad and len(seen)==188+audio_count,(len(seen),bad[:5])
 print('ABI OK:',len(seen),'modules,',len(refs),'refs',flush=True)
 def manifest(d,files):
     with (d/'SHA256SUMS').open('w') as dst:
@@ -91,6 +95,16 @@ shutil.copytree(r/'bundle',root,dirs_exist_ok=True)
 for n in ['modules.builtin','modules.builtin.modinfo']:shutil.copyfile(b/n,root/extra.parent/n)
 (root/extra.parent/'modules.order').write_text('extra/xiaomi_touch.ko\nextra/nt36523_touch.ko\nextra/yun_backlight.ko\n')
 units=root/'etc/systemd/system';units.mkdir(parents=True,exist_ok=True)
+for name, directory, mode in [
+    ('yun-otg', root/'usr/local/sbin', 0o755),
+    ('yun-otg-auto', root/base, 0o755),
+    ('yun-otg.service', units, 0o644),
+    ('yun-otg-auto.service', units, 0o644),
+    ('yun-otg.desktop', root/'usr/local/share/applications', 0o644),
+]:
+    directory.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(otg/name, directory/name)
+    (directory/name).chmod(mode)
 for d in [gpu,radio,audio,P('display/gdm'),P('display/wayland')]:
     for f in d.glob('yunluo-*.service'):shutil.copyfile(f,units/f.name)
 for src,dest in [('display/gdm/yunluo.conf','gdm.service.d/yunluo.conf'),('display/gdm/display.conf','yunluo-bt.service.d/display.conf')]:

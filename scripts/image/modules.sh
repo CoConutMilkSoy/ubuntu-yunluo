@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$ROOT"
 b=$OUT/kernel
 x=$(mktemp -d "$OUT/extra.XXXXXX")
-for n in yun_guard yun_backlight; do mkdir "$x/$n";cp drivers/$n/Makefile drivers/$n/$n.c "$x/$n/";done
+for n in yun_guard yun_backlight yun_otg; do mkdir "$x/$n";cp drivers/$n/Makefile drivers/$n/$n.c "$x/$n/";done
 cp drivers/yun_guard/policy.h "$x/yun_guard/"
 mkdir "$x/gpu";cp -r drivers/panfrost/* "$x/gpu/"
 mkdir "$x/gauge";cp packaging/gauge/Makefile kernel/vic/drivers/power/supply/{mtk_battery*,mt6358-gauge}.c "$x/gauge/"
@@ -17,6 +17,7 @@ build(){ make -C "$KERNEL_SRC" O="$b" PYTHON=python3 -j"$JOBS" M="$x/$1" KERNEL_
 build gauge
 build yun_guard
 build yun_backlight
+build yun_otg
 build gpu CONFIG_DRM_SCHED=m CONFIG_DRM_PANFROST=m
 build common MTK_PLATFORM=mt6789 TARGET_BOARD_PLATFORM_WMT=mt6789
 build bt_mt66xx/wmt BT_PLATFORM=connac1x MODULE_ROOT="$x/bt_mt66xx/wmt" WMT_SRC_FOLDER="$x/common" KBUILD_EXTRA_SYMBOLS="$x/common/Module.symvers"
@@ -25,4 +26,4 @@ build wlan_adaptor ADAPTOR_MODULE_NAME=wmt_chrdev_wifi DRIVER_ROOT="$x/wlan_adap
 build wlan_gen4m DRIVER_ROOT="$x/wlan_gen4m" CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 MTK_ANDROID_WMT=y MTK_WLAN_SERVICE=yes WIFI_IP_SET=1 MTK_ANDROID_EMI=y KBUILD_EXTRA_SYMBOLS="$x/common/Module.symvers $x/wlan_adaptor/Module.symvers"
 
 find "$x" -name '*.ko'|sort >"$OUT/drivers.list"
-test "$(wc -l <"$OUT/drivers.list")" = 9
+test "$(wc -l <"$OUT/drivers.list")" = 10

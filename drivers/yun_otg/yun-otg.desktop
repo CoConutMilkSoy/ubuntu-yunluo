@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=USB OTG
+Comment=使用 USB 外设或切回充电
+Icon=drive-removable-media-usb
+Terminal=true
+Exec=/usr/local/sbin/yun-otg toggle
+Categories=System;

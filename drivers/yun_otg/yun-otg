@@ -1,0 +1,90 @@
+#!/bin/bash
+set -eu
+mode=/sys/class/udc/musb-hdrc/device/cmode
+usb=/sys/class/power_supply/usb
+flag=/sys/module/yun_otg/parameters/sourcing
+owner=/run/yun-otg/active
+unit=yun-otg.service
+
+idle() {
+    [[ $(cat "$usb/online") == 0 && $(cat "$usb/present") == 0 &&
+       $(cat "$usb/otg_enable") == 0 && $(cat "$usb/voltage_now") -lt 3500000 &&
+       ! -e /sys/class/typec/port0-partner &&
+       $(cat /sys/class/extcon/extcon0/state) == $'USB=0\nUSB-HOST=0' ]]
+}
+
+case ${1:-status} in
+    toggle)
+        if systemctl is-active --quiet "$unit"; then
+            action=off
+            echo '准备关闭 OTG。请先卸载 U 盘。'
+        else
+            action=on
+            echo '请先接上 USB 外设，断开扩展坞的充电电源。'
+        fi
+        if sudo /usr/local/sbin/yun-otg "$action"; then
+            echo "USB OTG $action"
+            sleep 2
+        else
+            read -r -p '操作失败，请按回车键退出。'
+            exit 1
+        fi
+        ;;
+    on)
+        if systemctl is-enabled --quiet yun-otg-auto.service; then
+            systemctl start yun-otg-auto.service
+        fi
+        systemctl start "$unit" || { journalctl -u "$unit" -n 6 --no-pager; exit 1; }
+        ;;
+    off)
+        if systemctl is-active --quiet "$unit"; then
+            for dev in /sys/class/udc/musb-hdrc/device/usb*/[0-9]*-*/; do
+                [[ -e "$dev/idVendor" ]] || continue
+                if find "$dev" -name dev -path '*/block/*' -exec cat {} + |
+                   grep -Fxf <(awk '{print $3}' /proc/self/mountinfo) >/dev/null; then
+                    echo '请先在文件管理器中卸载 U 盘。' >&2
+                    exit 1
+                fi
+            done
+        fi
+        # An explicit off must not immediately re-enable power on the same hub.
+        if systemctl is-active --quiet yun-otg-auto.service; then
+            systemctl stop yun-otg-auto.service
+        fi
+        systemctl stop "$unit"
+        ;;
+    status)
+        systemctl show yun-otg-auto.service "$unit" -p Id -p ActiveState
+        grep . "$mode" "$usb/otg_enable" "$usb/online" "$usb/voltage_now"
+        lsusb -t
+        ;;
+    run)
+        [[ -d /run/yun-otg && ! -e "$flag" && $(cat "$mode") == 1 ]]
+        idle || { echo '检测到外部供电或端口正在使用，取消开启 OTG。'; exit 1; }
+        sleep 0.08
+        idle || exit 1
+        touch "$owner"
+        echo 2 > "$mode"
+        idle || exit 1
+        insmod /usr/local/lib/yunluo/yun_otg.ko
+        for i in {1..60}; do
+            [[ $(cat "$flag") == Y ]] || break
+            if compgen -G '/sys/class/udc/musb-hdrc/device/usb*/[0-9]*-*/idVendor' >/dev/null; then
+                systemd-notify --ready
+                while [[ $(<"$flag") == Y ]]; do sleep 0.5; done
+                exit 0
+            fi
+            sleep 0.1
+        done
+        echo 'USB 枚举超时，恢复充电模式。'
+        exit 1
+        ;;
+    cleanup)
+        [[ -e "$owner" ]] || exit 0
+        if [[ -e "$flag" ]]; then rmmod yun_otg; fi
+        # Wait for the TCPC detach notifier to finish before releasing forced host.
+        sleep 2
+        echo 1 > "$mode"
+        ;;
+    *) echo 'yun-otg on|off|status|toggle'; exit 2 ;;
+esac
