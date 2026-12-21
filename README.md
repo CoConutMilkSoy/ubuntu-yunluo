@@ -46,6 +46,8 @@ python3 scripts/image/base.py check
 
 输出目录 `build/yunluo/` 自动创建。默认并行度为 2，可用 `JOBS=4` 调整。完整镜像路径见 `build/yunluo/release.path`。
 
+内核默认版本为 `5.10.243-yunluo-1`。所有驱动按内核版本安装到 `/usr/lib/modules/<版本>/`。更换内核或模块 ABI 时递增 `YUNLUO_REVISION`，编译和制镜使用同一值。已有系统的升级和恢复见[内核与模块](docs/15-内核与模块.md)。
+
 新镜像默认启用 [USB OTG 自动识别](docs/14-USB-OTG.md)。已有旧构建缓存时，先执行 `./build.sh drivers` 编译新增模块，再执行 `./build.sh rootfs`。
 
 ### GNOME 基础归档（维护者）

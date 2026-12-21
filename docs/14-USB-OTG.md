@@ -37,7 +37,7 @@
 在仓库根目录执行 `./build.sh all`，或依次运行 `./build.sh drivers` 和 `./build.sh rootfs`。首次从旧版本升级需要重新编译驱动。使用 `build/yunluo/release.path` 指向的同一组 boot.img 和 rootfs.ext4。
 
 - `scripts/image/modules.sh` 使用镜像内核编译 yun_otg.ko，组装阶段校验模块版本、依赖和符号 CRC。
-- `scripts/image/assemble.py` 将模块和检测程序装入 `/usr/local/lib/yunluo/`，控制脚本装入 `/usr/local/sbin/`，同时安装两个 systemd 单元和 GNOME 桌面入口。
+- `scripts/image/assemble.py` 将 `yun_otg.ko` 装入 `/usr/lib/modules/<内核版本>/extra/`，检测程序装入 `/usr/local/lib/yunluo/`，控制脚本装入 `/usr/local/sbin/`，同时安装两个 systemd 单元和 GNOME 桌面入口。
 - `scripts/image/populate.sh` 在根文件系统中启用 yun-otg-auto.service。供电模块仅在启动 OTG 会话时加载。
 
 ## 真机复测
