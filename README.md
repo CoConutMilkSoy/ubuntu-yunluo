@@ -48,7 +48,7 @@ python3 scripts/image/base.py check
 
 内核默认版本为 `5.10.243-yunluo-1`。所有驱动按内核版本安装到 `/usr/lib/modules/<版本>/`。更换内核或模块 ABI 时递增 `YUNLUO_REVISION`，编译和制镜使用同一值。已有系统的升级和恢复见[内核与模块](docs/15-内核与模块.md)。
 
-新镜像默认启用 [USB OTG 自动识别](docs/14-USB-OTG.md)和[前后摄像头服务](drivers/yun_camera/README.md)。已有旧构建缓存时，先执行 `./build.sh drivers` 编译新增模块，再执行 `./build.sh rootfs`。
+新镜像默认启用 [USB OTG 自动识别](docs/14-USB-OTG.md)、[前后摄像头服务](drivers/yun_camera/README.md)、[磁吸保护套、内置双麦克风和自动旋转](docs/16-保护套与传感器.md)。已有旧构建缓存时，先执行 `./build.sh drivers` 编译新增模块，再执行 `./build.sh rootfs`。
 
 ### GNOME 基础归档（维护者）
 
@@ -58,13 +58,15 @@ python3 scripts/image/base.py check
 ./build.sh base
 ```
 
-脚本验签 Ubuntu ARM64 内核，在断网的 QEMU 客体中以 root 安装 556 个离线包。按输出路径检查归档，将 `ubuntu-26.04-gnome50-arm64.tar.zst` 和 `SHA256SUMS` 复制到 `runtime/base/`。归档由 Git LFS 跟踪，校验清单由 Git 跟踪。
+脚本验签 Ubuntu ARM64 内核，在断网的 QEMU 客体中以 root 安装 558 个离线包。按输出路径检查归档，将 `ubuntu-26.04-gnome50-arm64.tar.zst` 和 `SHA256SUMS` 复制到 `runtime/base/`。归档由 Git LFS 跟踪，校验清单由 Git 跟踪。
 
-## 内置扬声器（ALSA / PipeWire）
+## 内置麦克风与扬声器（ALSA / PipeWire）
 
 MT6789 AFE → ADDA → MT6366 模拟输出 → 四路 SIA81xx。GNOME「设置 → 声音」使用 `Internal Speaker`，音量和静音由 PipeWire 控制。UCM 在 `HiFi` 启用阶段接通 ADDA，避免 PCM 探测时没有后端；选择扬声器时启用两路模拟输出及四路功放，切走时关闭功放。
 
-新构建默认打包音频模块和 `yunluo-audio.service`，无需为音频更改启动镜像。首次使用需要安装 `alsa-ucm-conf`，并使用从本机原厂 `vendor` 镜像提取的 `sipa.bin`。固件不纳入 Git；制镜时可用 `YUNLUO_SIPA_FIRMWARE=/绝对路径/sipa.bin ./build.sh rootfs` 带入并校验，或在已安装系统上放入 `/usr/lib/firmware/sipa.bin`（现有 `/vendor/firmware/sipa.bin` 也保留支持）。缺少 UCM 基础包或固件时，服务会跳过加载。需要排查时可用 `systemctl status yunluo-audio.service` 和 `journalctl -b -u yunluo-audio.service`。要跳过下次开机加载，创建 `/etc/yunluo-audio.disabled`。
+GNOME「设置 → 声音 → 输入」可选择 `Internal Microphone`。双麦克风经 MT6366 的 AIN0 和 AIN2 输入，支持双声道录音。新镜像已内置 `alsa-ucm-conf`、音频驱动和 `yunluo-audio.service`。
+
+内置扬声器还需要从本机原厂 `vendor` 镜像提取的 `sipa.bin`。固件不纳入 Git。可在制镜时使用 `YUNLUO_SIPA_FIRMWARE=/绝对路径/sipa.bin ./build.sh rootfs` 带入并校验，也可在已安装系统上放入 `/usr/lib/firmware/sipa.bin` 或 `/vendor/firmware/sipa.bin` 后重启。缺少固件时，UCM 只公布麦克风。要跳过下次开机的音频加载，创建 `/etc/yunluo-audio.disabled`。
 
 ## 烧录
 
@@ -94,10 +96,11 @@ fastboot reboot
 - ☑ Wi-Fi 联网、蓝牙扫描与鼠标连接
 - ☑ Ubuntu 26.04.1 LTS ARM64 真机部署
 - ☑ GNOME 50 Wayland 下复测硬件加速、触摸、旋转和 60/90 Hz 切换
-- ☐ 陀螺仪：接入传感器驱动，验证三轴角速度、方向和静止漂移
-- ☐ 霍尔传感器：识别磁吸保护套开合，验证合盖息屏和开盖唤醒
+- ☑ 三轴加速度计已接入 Linux IIO，GNOME 支持四向自动旋转和触摸映射
+- ☐ 独立陀螺仪（实测 BMA4 系列机器未上报三轴角速度）
+- ☑ 霍尔开关支持合盖锁屏息屏、开盖点亮锁屏
+- ☑ 双麦克风支持 GNOME 声音输入和双声道采集
 - ☑ 前后摄像头通过硬件 ISP 在 GNOME 中预览和切换，支持 1632 × 1224、30 fps
-- ☐ 验证 GNOME 相机拍照和录像文件的保存与回放
 - ☑ 扬声器：接入 ALSA UCM 与 PipeWire，GNOME 内置扬声器输出
 - ☐ 电源键与音量键
 - ☑ USB OTG自动识别和充电切换
