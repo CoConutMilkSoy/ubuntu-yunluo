@@ -18,6 +18,11 @@ build gauge
 build yun_guard
 build yun_backlight
 build yun_otg
+mkdir "$x/nt36523"
+cp "$KERNEL_SRC"/drivers/input/touchscreen/nt36523/{Makefile,*.c,*.h} "$x/nt36523/"
+echo 'ccflags-y += -I$(srctree)/drivers/input/touchscreen/nt36523' >> "$x/nt36523/Makefile"
+patch --batch --fuzz=0 -d "$x/nt36523" -p1 <patches/kernel-nt36523-startup.diff
+build nt36523
 build gpu CONFIG_DRM_SCHED=m CONFIG_DRM_PANFROST=m
 build common MTK_PLATFORM=mt6789 TARGET_BOARD_PLATFORM_WMT=mt6789
 build bt_mt66xx/wmt BT_PLATFORM=connac1x MODULE_ROOT="$x/bt_mt66xx/wmt" WMT_SRC_FOLDER="$x/common" KBUILD_EXTRA_SYMBOLS="$x/common/Module.symvers"
@@ -26,4 +31,4 @@ build wlan_adaptor ADAPTOR_MODULE_NAME=wmt_chrdev_wifi DRIVER_ROOT="$x/wlan_adap
 build wlan_gen4m DRIVER_ROOT="$x/wlan_gen4m" CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 MTK_ANDROID_WMT=y MTK_WLAN_SERVICE=yes WIFI_IP_SET=1 MTK_ANDROID_EMI=y KBUILD_EXTRA_SYMBOLS="$x/common/Module.symvers $x/wlan_adaptor/Module.symvers"
 
 find "$x" -name '*.ko'|sort >"$OUT/drivers.list"
-test "$(wc -l <"$OUT/drivers.list")" = 10
+test "$(wc -l <"$OUT/drivers.list")" = 11
