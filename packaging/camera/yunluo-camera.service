@@ -1,0 +1,23 @@
+[Unit]
+Description=Redmi Pad dual camera ISP6s worker
+After=local-fs.target systemd-modules-load.service yunluo-gpu.service
+ConditionPathExists=/sys/firmware/devicetree/base/soc/kd_camera_hw1@1a004000
+StartLimitBurst=3
+StartLimitIntervalSec=60
+
+[Service]
+WorkingDirectory=/usr/local/lib/yunluo/camera
+ExecStartPre=/usr/local/lib/yunluo/camera/load-camera
+ExecStart=/usr/bin/python3 -I -B -u worker.py
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+SendSIGKILL=no
+UMask=0077
+LimitCORE=0
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

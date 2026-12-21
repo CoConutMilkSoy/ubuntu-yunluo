@@ -1,0 +1,62 @@
+--- a/camera_dip.c
++++ b/camera_dip.c
+@@ -62,6 +62,7 @@
+ 
+ #include <cmdq_helper_ext.h>
+ #include <cmdq-util.h>
++#include <mdp_common.h>
+ #ifdef CONFIG_MTK_SMI_EXT /* [GKI Modify]+ */
+ #include <smi_public.h>
+ #endif
+@@ -7252,20 +7253,18 @@
+ 		node_larb9 = of_parse_phandle(pDev->dev.of_node, "mediatek,larb", 0);
+ 		node_larb11 = of_parse_phandle(pDev->dev.of_node, "mediatek,larb", 1);
+ 
+-		if (!node_larb9 || !node_larb11)
+-			LOG_INF("no get node_larb9 or larb11\n");
+-
+-		pdev_larb9 = of_find_device_by_node(node_larb9);
+-		pdev_larb11 = of_find_device_by_node(node_larb11);
+-		if (WARN_ON(!pdev_larb9) || WARN_ON(!pdev_larb11)) {
++		/* MT6789 has only LARB9. LARB11 belongs to the optional MFB path. */
++		pdev_larb9 = node_larb9 ? of_find_device_by_node(node_larb9) : NULL;
++		pdev_larb11 = node_larb11 ? of_find_device_by_node(node_larb11) : NULL;
++		if (!pdev_larb9 || (node_larb11 && !pdev_larb11)) {
+ 			of_node_put(node_larb9);
+ 			of_node_put(node_larb11);
+-			return -EINVAL;
++			return -ENODEV;
+ 		}
+ 		of_node_put(node_larb9);
+ 		of_node_put(node_larb11);
+ 		dip_devs->larb9 = &pdev_larb9->dev;
+-		dip_devs->larb11 = &pdev_larb11->dev;
++		dip_devs->larb11 = pdev_larb11 ? &pdev_larb11->dev : NULL;
+ 	}
+ 
+ #if defined(CONFIG_MTK_IOMMU_PGTABLE_EXT) && \
+@@ -7426,7 +7425,7 @@
+ 		if (IS_ERR(dip_clk.DIP_IMG_DIP_MSS)) {
+ 			LOG_ERR("cannot get DIP_IMG_DIP_MSS clock\n");
+ 		}
+-		if (IS_ERR(dip_clk.DIP_IMG_MFB_DIP)) {
++		if (!dip_devs->larb11 || IS_ERR(dip_clk.DIP_IMG_MFB_DIP)) {
+ 			dip_clk.DIP_IMG_MFB_DIP = NULL;
+ 			LOG_ERR("cannot get DIP_IMG_MFB_DIP clock\n");
+ 		}
+@@ -8406,6 +8405,9 @@
+ 	/*  */
+ 	LOG_DBG("- E. Magic: %d", DIP_MAGIC);
+ 	/*  */
++	/* cmdq_helper_inf exports empty hooks until the platform MDP probes. */
++	if (!mdp_funcs.getGroupIsp || !mdp_funcs.getGroupMax || !cmdq_group_cb)
++		return -ENODEV;
+ 	Ret = platform_driver_register(&DipDriver);
+ 	if ((Ret) < 0) {
+ 		LOG_ERR("platform_driver_register fail");
+@@ -8997,3 +8999,5 @@
+ MODULE_AUTHOR("MM3/SW5");
+ MODULE_LICENSE("GPL");
+ 
++
++MODULE_SOFTDEP("pre: mdp_drv_mt6789");

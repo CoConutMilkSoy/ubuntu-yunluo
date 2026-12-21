@@ -1,0 +1,16 @@
+imgsensor_isp6s.ko
+archcounter_timesync.ko
+cam_qos.ko
+camera_isp.ko
+gz_trusty_mod.ko
+gz_ipc_mod.ko
+gz_tz_system.ko
+iommu_gz.ko
+trusted_mem.ko
+mtk_sec_heap.ko
+camera_mem.ko
+cmdq-sec-drv.ko
+mdp_drv_mt6789.ko
+camera_dip_isp6s.ko
+mainaf.ko
+yun_camera.ko

@@ -1,0 +1,19 @@
+[Unit]
+Description=Redmi Pad experimental CPU reference only (not hardware ISP)
+After=systemd-modules-load.service local-fs.target
+ConditionPathExists=!/etc/yunluo-camera.disabled
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Type=simple
+ExecStartPre=/usr/sbin/modprobe -a imgsensor_isp6s camera_mem camera_isp yun_camera
+ExecStart=/usr/bin/python3 -I -u /usr/local/lib/yunluo/camera/capture.py
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=8
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=true
+LimitCORE=0

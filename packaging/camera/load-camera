@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+cd /usr/local/lib/yunluo/camera
+sha256sum --quiet -c SHA256SUMS
+test -e /sys/firmware/devicetree/base/soc/kd_camera_hw1@1a004000/cam0_enable_sensor
+while read -r file; do
+    name=$(printf '%s' "${file%.ko}" | tr - _)
+    if [ "$name" = camera_dip_isp6s ]; then
+        test -d /sys/module/mdp_drv_mt6789
+        test -c /dev/mtk_mdp
+    fi
+    if [ "$name" = yun_camera ]; then
+        test -d /sys/bus/platform/drivers/camera-dip/15021000.dip_a0
+        for dev in MAINAF camera-dip camera-isp camera-mem kd_camera_hw seninf dma_heap/mtk_mm; do
+            test -c "/dev/$dev"
+        done
+    fi
+    if [ ! -d "/sys/module/$name" ]; then
+        /usr/sbin/modprobe "$name"
+    fi
+done < load.order

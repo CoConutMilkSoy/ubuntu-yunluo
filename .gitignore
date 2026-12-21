@@ -44,3 +44,5 @@ modules.order
 !/runtime/packages/*.deb
 !/runtime/ubuntu/*.tar.xz
 !/runtime/firmware/*.bin
+
+!packaging/camera/job[01].bin
