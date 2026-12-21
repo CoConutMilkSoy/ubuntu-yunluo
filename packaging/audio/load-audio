@@ -13,8 +13,10 @@ done < load.order
 # Give it time to initialize before the display manager can select Speaker.
 if [ "$sipa_loaded" = 1 ]; then sleep 6; fi
 for attempt in $(seq 1 20); do
-    [ ! -r /proc/asound/mt6789mt6366/pcm0p/info ] || exit 0
+    if [ -r /proc/asound/mt6789mt6366/pcm0p/info ] && [ -r /proc/asound/mt6789mt6366/pcm9c/info ]; then
+        exit 0
+    fi
     sleep 0.5
 done
-printf '%s\n' 'MT6789 speaker PCM did not register' >&2
+printf '%s\n' 'MT6789 playback or capture PCM did not register' >&2
 exit 1

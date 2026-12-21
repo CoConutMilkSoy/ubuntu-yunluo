@@ -1,0 +1,17 @@
+--- a/mt6358.c
++++ b/mt6358.c
+@@ -2484,6 +2484,14 @@
+ 	switch (event) {
+ 	case SND_SOC_DAPM_PRE_PMU:
+ 		capture_gpio_set(priv);
++		/*
++		 * Yunluo: MIC_BIAS powers the ADC before the MTKAIF pins
++		 * are switched. Let the full capture path settle before
++		 * starting DMA, only for the internal stereo microphones.
++		 */
++		if (priv->mux_select[MUX_PGA_L] == PGA_MUX_AIN0 &&
++		    priv->mux_select[MUX_PGA_R] == PGA_MUX_AIN2)
++			usleep_range(120000, 125000);
+ 		break;
+ 	case SND_SOC_DAPM_POST_PMD:
+ 		capture_gpio_reset(priv);

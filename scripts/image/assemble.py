@@ -61,6 +61,9 @@ shutil.copyfile('packaging/resolute/audio.load.order', audio/'load.order')
 packaged = {key(n) for n in early + platform + ordered + ['yun_backlight.ko']}
 audio_only = [n for n in (audio/'load.order').read_text().splitlines() if key(n) not in packaged]
 ordered += audio_only
+for name in ['snd_soc_mt6366']:
+    if len(index.get(name, [])) != 1 or index[name][0].is_relative_to(b):
+        sys.exit('Missing board audio module; run ./build.sh drivers first')
 camera = root/base/'camera'
 shutil.copytree('packaging/camera', camera)
 shutil.copyfile('drivers/yun_camera/worker.py', camera/'worker.py')

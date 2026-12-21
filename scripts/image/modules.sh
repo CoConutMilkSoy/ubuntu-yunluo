@@ -18,6 +18,11 @@ build gauge
 build yun_guard
 build yun_backlight
 build yun_otg
+mkdir "$x/codec"
+cp "$KERNEL_SRC"/sound/soc/codecs/{mt6358.c,mt6358.h,mt6358-accdet.h} "$x/codec/"
+printf '%s\n' 'obj-m += snd-soc-mt6366.o' 'snd-soc-mt6366-objs := mt6358.o' 'ccflags-y += -I$(srctree)/drivers/misc/mediatek/scp/include -I$(srctree)/sound/soc/mediatek/common' >"$x/codec/Makefile"
+patch --batch --fuzz=0 -p1 -d "$x/codec" <patches/kernel-mt6366-mic.diff
+build codec
 mkdir "$x"/{yun_camera,dip}
 cp drivers/yun_camera/{Makefile,yun_camera.c} "$x/yun_camera/"
 cp "$KERNEL_SRC"/drivers/misc/mediatek/cameraisp/dip/isp_6s/{Makefile,camera_dip.c,camera_dip.h} "$x/dip/"
@@ -40,4 +45,4 @@ build wlan_adaptor ADAPTOR_MODULE_NAME=wmt_chrdev_wifi DRIVER_ROOT="$x/wlan_adap
 build wlan_gen4m DRIVER_ROOT="$x/wlan_gen4m" CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 MTK_ANDROID_WMT=y MTK_WLAN_SERVICE=yes WIFI_IP_SET=1 MTK_ANDROID_EMI=y KBUILD_EXTRA_SYMBOLS="$x/common/Module.symvers $x/wlan_adaptor/Module.symvers"
 
 find "$x" -name '*.ko'|sort >"$OUT/drivers.list"
-test "$(wc -l <"$OUT/drivers.list")" = 14
+test "$(wc -l <"$OUT/drivers.list")" = 15
