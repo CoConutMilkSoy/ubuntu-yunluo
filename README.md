@@ -48,7 +48,7 @@ python3 scripts/image/base.py check
 
 内核默认版本为 `5.10.243-yunluo-1`。所有驱动按内核版本安装到 `/usr/lib/modules/<版本>/`。更换内核或模块 ABI 时递增 `YUNLUO_REVISION`，编译和制镜使用同一值。已有系统的升级和恢复见[内核与模块](docs/15-内核与模块.md)。
 
-新镜像默认启用 [USB OTG 自动识别](docs/14-USB-OTG.md)。已有旧构建缓存时，先执行 `./build.sh drivers` 编译新增模块，再执行 `./build.sh rootfs`。
+新镜像默认启用 [USB OTG 自动识别](docs/14-USB-OTG.md)和[前后摄像头服务](drivers/yun_camera/README.md)。已有旧构建缓存时，先执行 `./build.sh drivers` 编译新增模块，再执行 `./build.sh rootfs`。
 
 ### GNOME 基础归档（维护者）
 
@@ -96,7 +96,8 @@ fastboot reboot
 - ☑ GNOME 50 Wayland 下复测硬件加速、触摸、旋转和 60/90 Hz 切换
 - ☐ 陀螺仪：接入传感器驱动，验证三轴角速度、方向和静止漂移
 - ☐ 霍尔传感器：识别磁吸保护套开合，验证合盖息屏和开盖唤醒
-- ☐ 摄像头：适配前后摄像头，验证预览、拍照和录像
+- ☑ 前后摄像头通过硬件 ISP 在 GNOME 中预览和切换，支持 1632 × 1224、30 fps
+- ☐ 验证 GNOME 相机拍照和录像文件的保存与回放
 - ☑ 扬声器：接入 ALSA UCM 与 PipeWire，GNOME 内置扬声器输出
 - ☐ 电源键与音量键
 - ☑ USB OTG自动识别和充电切换

@@ -12,8 +12,10 @@ tar --zstd --numeric-owner --same-owner --same-permissions --xattrs --xattrs-inc
 python3 scripts/image/base.py validate "$r"
 bash scripts/image/populate.sh "$work" "$uuid" "$k"
 for f in /usr/bin/gnome-shell /usr/sbin/gdm3 /etc/yunluo-installed \
+         /usr/lib/modules/"$k"/extra/{camera_dip_isp6s,mainaf,yun_camera}.ko /usr/local/lib/yunluo/camera/{job0.bin,job1.bin,worker.py,p2.json,tuning.json} \
          /usr/lib/modules/"$k"/extra/yun_otg.ko /usr/local/lib/yunluo/yun-otg-auto /usr/local/sbin/yun-otg \
          /etc/systemd/system/yun-otg{,-auto}.service /usr/local/share/applications/yun-otg.desktop; do
  debugfs -R "stat $f" "$img" 2>/dev/null |grep 'Type: regular'
 done
 debugfs -R 'stat /etc/systemd/system/multi-user.target.wants/yun-otg-auto.service' "$img" 2>/dev/null | grep 'Type: symlink'
+debugfs -R 'stat /etc/systemd/system/multi-user.target.wants/yunluo-camera.service' "$img" 2>/dev/null | grep 'Type: symlink'

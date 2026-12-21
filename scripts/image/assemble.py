@@ -61,6 +61,15 @@ shutil.copyfile('packaging/resolute/audio.load.order', audio/'load.order')
 packaged = {key(n) for n in early + platform + ordered + ['yun_backlight.ko']}
 audio_only = [n for n in (audio/'load.order').read_text().splitlines() if key(n) not in packaged]
 ordered += audio_only
+camera = root/base/'camera'
+shutil.copytree('packaging/camera', camera)
+shutil.copyfile('drivers/yun_camera/worker.py', camera/'worker.py')
+(camera/'load-camera').chmod(0o755)
+camera_modules = (camera/'load.order').read_text().splitlines()
+for name in ['camera_dip_isp6s', 'mainaf', 'yun_camera']:
+    if len(index.get(name, [])) != 1 or index[name][0].is_relative_to(b):
+        sys.exit('Missing patched camera drivers; run ./build.sh drivers first')
+ordered += camera_modules
 # Only the board services know the required panel, WMT and audio probe order.
 # Suppress alias-based udev loading while retaining explicit modprobe requests.
 policy = root/'etc/modprobe.d/yunluo.conf'
@@ -96,14 +105,14 @@ for n in early + platform + ['yun_backlight.ko'] + ordered:
     if n in early:
         shutil.copyfile(m, r/'yun/mod'/n)
 bad=[(n,name) for n,name,c in refs if sym.get(name)!=c]
-assert not bad and len(seen)==188+len(audio_only),(len(seen),bad[:5])
+assert not bad and len(seen)==188+len(audio_only)+len(camera_modules),(len(seen),bad[:5])
 print('ABI OK:',len(seen),'modules,',len(refs),'refs',flush=True)
 def manifest(d,files):
     with (d/'SHA256SUMS').open('w') as dst:
         for f in sorted(files):
             with f.open('rb') as fd:h=hashlib.file_digest(fd,'sha256').hexdigest()
             dst.write(f'{h}  {f.relative_to(d)}\n')
-for d in [gpu,radio,audio]:manifest(d,[f for f in d.rglob('*') if f.is_file()])
+for d in [gpu,radio,audio,camera]:manifest(d,[f for f in d.rglob('*') if f.is_file()])
 for n in ['modules.builtin','modules.builtin.modinfo']:
     shutil.copyfile(b/n, modules/n)
 (modules/'modules.order').write_text(''.join(path+'\n' for path in paths))
@@ -118,7 +127,7 @@ for name, directory, mode in [
     directory.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(otg/name, directory/name)
     (directory/name).chmod(mode)
-for d in [gpu,radio,audio,P('display/gdm'),P('display/wayland')]:
+for d in [gpu,radio,audio,camera,P('display/gdm'),P('display/wayland')]:
     for f in d.glob('yunluo-*.service'):shutil.copyfile(f,units/f.name)
 for src,dest in [('display/gdm/yunluo.conf','gdm.service.d/yunluo.conf'),('display/gdm/display.conf','yunluo-bt.service.d/display.conf')]:
     (units/dest).parent.mkdir(exist_ok=True);shutil.copyfile(src,units/dest)
