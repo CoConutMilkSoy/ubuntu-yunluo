@@ -28,7 +28,7 @@ def validate(root):
         fields = dict(line.split(': ',1) for line in row.splitlines() if ': ' in line and not line.startswith(' '))
         if fields.get('Status') == 'install ok installed':
             packages[fields['Package']] = fields
-    required = 'gnome-shell gdm3 gnome-session gnome-control-center network-manager bluez ibus-libpinyin libgl1-mesa-dri'.split()
+    required = 'gnome-shell gdm3 gnome-session gnome-control-center network-manager bluez ibus-libpinyin libgl1-mesa-dri alsa-ucm-conf iio-sensor-proxy python3-dbus python3-gi'.split()
     missing = [p for p in required if p not in packages]
     if missing:
         raise SystemExit('Incomplete desktop base: '+', '.join(missing))

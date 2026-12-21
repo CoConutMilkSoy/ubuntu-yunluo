@@ -4,7 +4,7 @@ set -euo pipefail
 printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d
 chmod 755 /usr/sbin/policy-rc.d
 mkdir -p /run/no-sources; touch /run/empty.list
-pkgs=(/pool/*.deb); [[ ${#pkgs[@]} == 556 ]]
+pkgs=(/pool/*.deb); [[ ${#pkgs[@]} == 558 ]]
 apt-get -o Dpkg::Use-Pty=0 -o Dir::Etc::sourcelist=/run/empty.list -o Dir::Etc::sourceparts=/run/no-sources --no-install-recommends --no-remove -y install "${pkgs[@]}"
 unlink /usr/sbin/policy-rc.d
 audit=$(dpkg --audit); [[ -z $audit ]] || { echo "$audit"; exit 1; }
