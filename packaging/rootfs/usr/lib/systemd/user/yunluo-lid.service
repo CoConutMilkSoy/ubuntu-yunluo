@@ -1,0 +1,14 @@
+[Unit]
+Description=Redmi Pad magnetic cover display power
+PartOf=graphical-session.target
+After=gnome-session-initialized.target
+ConditionPathExists=/sys/firmware/devicetree/base/gpio-keys/hall_key
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B -u /usr/local/lib/yunluo/lid.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=gnome-session.target
