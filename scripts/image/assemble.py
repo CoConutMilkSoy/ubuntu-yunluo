@@ -126,7 +126,9 @@ for src in ['display/gdm/touch-init.sh','display/wayland/backlight-restore.py']:
     dest=root/base/P(src).name;shutil.copyfile(src,dest);dest.chmod(0o755)
 d=root/'etc/systemd/user/org.gnome.Shell@.service.d';d.mkdir(parents=True);shutil.copyfile('packaging/resolute/90-yunluo-cursor.conf',d/'90-yunluo-cursor.conf')
 if sys.argv[1] != 'rootfs':
-    run('tar','--owner=0','--group=0','-czf',images/'drivers.tar.gz','-C',root,'.')
+    run('tar','--owner=0','--group=0','-czf',work/'drivers.tar.gz','-C',root,'.')
+    if sys.argv[1] != 'boot':
+        (work/'drivers.tar.gz').replace(images/'drivers.tar.gz')
 (out/'stage.path').write_text(str(work))
 if sys.argv[1]=='drivers':sys.exit(0)
 from boot import pack
@@ -134,6 +136,13 @@ result=work/'release'
 result.mkdir()
 pack(r,images/'Image.gz',result/'boot.img')
 (result/'rootfs.uuid').write_text(str(uid)+'\n')
+if sys.argv[1] == 'boot':
+    (work/'drivers.tar.gz').rename(result/'drivers.tar.gz')
+    (result/'kernel.release').write_text(k+'\n')
+    manifest(result, list(result.iterdir()))
+    (out/'boot.path').write_text(str(result)+'\n')
+    print('Upgrade for installed root:', result)
+    sys.exit(0)
 print('Fresh staging directory:', work, flush=True)
 process = sp.run(['fakeroot', '--', 'bash', 'scripts/image/rootfs.sh', work, str(uid), k])
 if process.returncode:

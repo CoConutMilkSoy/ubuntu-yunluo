@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
-case "${1:-}" in kernel|drivers|base|rootfs|all) ;; *) echo 'Usage: ./build.sh kernel|drivers|base|rootfs|all' >&2; exit 2;; esac
+case "${1:-}" in kernel|drivers|base|boot|rootfs|all) ;; *) echo 'Usage: ./build.sh kernel|drivers|base|boot|rootfs|all' >&2; exit 2;; esac
 [[ $# == 1 ]] || exit 2
 if [[ $1 == base ]]; then exec bash scripts/image/qemu-base.sh; fi
 if [[ $1 == all || $1 == rootfs ]];then
@@ -24,14 +24,18 @@ export JOBS=${JOBS:-2} KERNEL_SRC=$PWD/kernel/vic
 [[ $JOBS =~ ^[1-9][0-9]*$ && -f $KERNEL_SRC/Makefile && -x ${CLANG_DIR:-$PWD/toolchains/clang-r416183b}/bin/clang ]] || { echo 'Check JOBS, kernel/vic and CLANG_DIR (README.md)' >&2; exit 1; }
 b=$OUT/kernel; mkdir -p "$b" "$OUT/images" "$OUT/logs"
 exec 9>"$OUT/.build.lock"; flock -n 9 || { echo 'Build in progress' >&2;exit 1; }
-if [[ $1 == rootfs ]]; then
+if [[ $1 == boot || $1 == rootfs ]]; then
+ if [[ $1 == boot && -z ${ROOT_UUID:-} ]]; then
+  echo 'Set ROOT_UUID to the UUID of the installed root filesystem' >&2
+  exit 1
+ fi
  for input in kernel/arch/arm64/boot/Image.gz kernel/include/config/kernel.release kernel/vmlinux.symvers kernel/Module.symvers kernel/modules.builtin kernel/modules.builtin.modinfo images/Image.gz drivers.list; do
   [[ -s $OUT/$input ]] || { echo "Missing $input; run ./build.sh drivers first" >&2; exit 1; }
  done
  cmp "$b/arch/arm64/boot/Image.gz" "$OUT/images/Image.gz"
  gzip -t "$OUT/images/Image.gz"
  echo 'Reusing kernel and compiled modules (no make)'
- exec python3 scripts/image/assemble.py rootfs
+ exec python3 scripts/image/assemble.py "$1"
 fi
 if ! cmp -s configs/resolute-vt.config "$b/.config";then cp configs/resolute-vt.config "$b/.config";fi
 make -C "$KERNEL_SRC" O="$b" -j"$JOBS" PYTHON=python3 olddefconfig
