@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$ROOT"
 b=$OUT/kernel
 x=$(mktemp -d "$OUT/extra.XXXXXX")
-for n in yun_guard yun_backlight yun_otg; do mkdir "$x/$n";cp drivers/$n/Makefile drivers/$n/$n.c "$x/$n/";done
+for n in yun_guard yun_backlight yun_otg yun_motion; do mkdir "$x/$n";cp drivers/$n/Makefile drivers/$n/$n.c "$x/$n/";done
 cp drivers/yun_guard/policy.h "$x/yun_guard/"
 mkdir "$x/gpu";cp -r drivers/panfrost/* "$x/gpu/"
 mkdir "$x/gauge";cp packaging/gauge/Makefile kernel/vic/drivers/power/supply/{mtk_battery*,mt6358-gauge}.c "$x/gauge/"
@@ -18,6 +18,7 @@ build gauge
 build yun_guard
 build yun_backlight
 build yun_otg
+build yun_motion
 mkdir "$x/codec"
 cp "$KERNEL_SRC"/sound/soc/codecs/{mt6358.c,mt6358.h,mt6358-accdet.h} "$x/codec/"
 printf '%s\n' 'obj-m += snd-soc-mt6366.o' 'snd-soc-mt6366-objs := mt6358.o' 'ccflags-y += -I$(srctree)/drivers/misc/mediatek/scp/include -I$(srctree)/sound/soc/mediatek/common' >"$x/codec/Makefile"
@@ -45,4 +46,4 @@ build wlan_adaptor ADAPTOR_MODULE_NAME=wmt_chrdev_wifi DRIVER_ROOT="$x/wlan_adap
 build wlan_gen4m DRIVER_ROOT="$x/wlan_gen4m" CONFIG_MTK_COMBO_WIFI_HIF=axi MODULE_NAME=wlan_drv_gen4m_6789 MTK_COMBO_CHIP=SOC2_1X1 WLAN_CHIP_ID=6789 MTK_ANDROID_WMT=y MTK_WLAN_SERVICE=yes WIFI_IP_SET=1 MTK_ANDROID_EMI=y KBUILD_EXTRA_SYMBOLS="$x/common/Module.symvers $x/wlan_adaptor/Module.symvers"
 
 find "$x" -name '*.ko'|sort >"$OUT/drivers.list"
-test "$(wc -l <"$OUT/drivers.list")" = 15
+test "$(wc -l <"$OUT/drivers.list")" = 16

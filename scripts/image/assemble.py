@@ -61,9 +61,11 @@ shutil.copyfile('packaging/resolute/audio.load.order', audio/'load.order')
 packaged = {key(n) for n in early + platform + ordered + ['yun_backlight.ko']}
 audio_only = [n for n in (audio/'load.order').read_text().splitlines() if key(n) not in packaged]
 ordered += audio_only
-for name in ['snd_soc_mt6366']:
+motion = ['hf_manager.ko', 'sensorhub.ko', 'yun_motion.ko']
+ordered += motion
+for name in ['snd_soc_mt6366', 'yun_motion']:
     if len(index.get(name, [])) != 1 or index[name][0].is_relative_to(b):
-        sys.exit('Missing board audio module; run ./build.sh drivers first')
+        sys.exit('Missing board audio or motion module; run ./build.sh drivers first')
 camera = root/base/'camera'
 shutil.copytree('packaging/camera', camera)
 shutil.copyfile('drivers/yun_camera/worker.py', camera/'worker.py')
@@ -108,7 +110,7 @@ for n in early + platform + ['yun_backlight.ko'] + ordered:
     if n in early:
         shutil.copyfile(m, r/'yun/mod'/n)
 bad=[(n,name) for n,name,c in refs if sym.get(name)!=c]
-assert not bad and len(seen)==188+len(audio_only)+len(camera_modules),(len(seen),bad[:5])
+assert not bad and len(seen)==188+len(audio_only)+len(camera_modules)+len(motion),(len(seen),bad[:5])
 print('ABI OK:',len(seen),'modules,',len(refs),'refs',flush=True)
 def manifest(d,files):
     with (d/'SHA256SUMS').open('w') as dst:

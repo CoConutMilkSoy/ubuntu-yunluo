@@ -1,0 +1,20 @@
+[Unit]
+Description=Redmi Pad SCP motion sensors for IIO
+After=local-fs.target systemd-modules-load.service yunluo-audio.service yunluo-gpu.service
+Wants=yunluo-gpu.service
+ConditionPathExists=/sys/firmware/devicetree/base/soc/scp@10500000
+ConditionPathExists=!/etc/yunluo-motion.disabled
+StartLimitBurst=3
+StartLimitIntervalSec=60
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/sbin/modprobe sensorhub
+ExecStart=/usr/sbin/modprobe yun_motion
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=3
+TimeoutStartSec=20
+
+[Install]
+WantedBy=multi-user.target
