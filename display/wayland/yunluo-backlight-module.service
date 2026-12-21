@@ -3,7 +3,7 @@ Description=Yunluo manual LCD backlight control
 DefaultDependencies=no
 After=systemd-modules-load.service
 Before=systemd-udevd.service systemd-backlight@backlight:yunluo-panel.service
-ConditionPathExists=/lib/modules/5.10.243-android12-9-gd92da041e3ad/extra/yun_backlight.ko
+ConditionPathExists=/lib/modules/%v/extra/yun_backlight.ko
 [Service]
 Type=oneshot
 ExecStart=/usr/sbin/modprobe yun_backlight

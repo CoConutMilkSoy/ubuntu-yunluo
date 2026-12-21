@@ -43,15 +43,6 @@ done
 if [ -n "$rootdev" ] && mount -t ext4 -o rw,noatime "$rootdev" /newroot && [ -x /newroot/usr/lib/systemd/systemd ] && [ -f /newroot/etc/yunluo-installed ]; then
  cd /
  export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/yun
- # RAM-only, leaves the old kernel's matching on-disk drivers untouched.
- if /yun/mount -t tmpfs -o size=96m,mode=0755 tmpfs /stage && /yun/cp -a /bundle/. /stage/; then
-  for sub in usr/local/lib/yunluo/gpu usr/local/lib/yunluo/radio usr/lib/modules/5.10.243-android12-9-gd92da041e3ad/extra; do
-   /yun/mount -o bind /stage/$sub /newroot/$sub || echo "yunluo: failed to bind $sub" >/dev/kmsg
-  done
-  /yun/umount /stage
- else
-  echo 'yunluo: RAM module staging failed' >/dev/kmsg
- fi
  for fs in config sys dev proc; do
   if grep -q " /$fs " /proc/mounts; then /yun/mount -o move /$fs /newroot/$fs || { echo mount-move-failed >/dev/kmsg; while :; do sleep 30; done; }; fi
  done

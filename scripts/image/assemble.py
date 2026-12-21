@@ -19,11 +19,13 @@ work = P(tempfile.mkdtemp(dir=out, prefix='stage.'))
 r = work/'initramfs'
 root = work/'overlay'
 shutil.copytree('packaging/rootfs', root)
-for sub in ['config','sys','proc','dev','tmp','newroot','stage','yun/mod']:
+for sub in ['config','sys','proc','dev','tmp','newroot','yun/mod']:
     (r/sub).mkdir(parents=True, exist_ok=True)
 uid = uuid.UUID(os.environ['ROOT_UUID']) if 'ROOT_UUID' in os.environ else uuid.uuid4()
 init = P('packaging/resolute/init.in').read_text()
-assert init.count('@ROOT_UUID_HEX@') == 1 and k in init
+assert init.count('@ROOT_UUID_HEX@') == 1
+if k != os.environ['KERNEL_RELEASE']:
+    sys.exit('Kernel release changed; run ./build.sh drivers first')
 (r/'init').write_text(init.replace('@ROOT_UUID_HEX@', uid.hex))
 (r/'init').chmod(0o755)
 for name in ['busybox','sh','battery']:
@@ -32,12 +34,12 @@ for name in ['busybox','sh','battery']:
     dst.chmod(0o755)
 shutil.copyfile('packaging/resolute/load.order', r/'load.order')
 base = P('usr/local/lib/yunluo')
-extra = P('usr/lib/modules')/k/'extra'
-gpu,radio = (r/'bundle'/base/n for n in ['gpu','radio'])
+modules = root/'usr/lib/modules'/k
+gpu,radio = (root/base/n for n in ['gpu','radio'])
 for d in [gpu,radio]:shutil.copytree(P('packaging')/d.name,d)
 for f in [gpu/'load-gpu',radio/'init.sh',radio/'wait.sh']: f.chmod(0o755)
 for f in P('runtime/firmware').iterdir():
-    for dest in ([root/'usr/lib/firmware'] if f.name.startswith('novatek') else [root/'usr/lib/firmware',root/'vendor/firmware',radio/'firmware']):
+    for dest in ([root/'usr/lib/firmware'] if f.name.startswith('novatek') else [root/'usr/lib/firmware',root/'vendor/firmware']):
         dest.mkdir(parents=True, exist_ok=True);shutil.copyfile(f,dest/f.name)
 
 def key(f):return P(f).stem.replace('-','_')
@@ -46,44 +48,55 @@ for f in b.rglob('*.ko'):index.setdefault(key(f),[]).append(f)
 for f in (out/'drivers.list').read_text().splitlines():index[key(f)]=[P(f)]
 sym={l.split()[1]:int(l.split()[0],16) for l in (b/'vmlinux.symvers').read_text().splitlines()}
 seen=set(); refs=[]
-groups = [(r/'yun/mod',(r/'load.order').read_text().splitlines()),(gpu/'modules',(gpu/'load.order').read_text().splitlines()),(radio,[n+'.ko' for n in 'btif_drv connadp wmt_drv wmt_chrdev_wifi wlan_drv_gen4m_6789 bt_drv_connac1x'.split()]),(r/'bundle'/extra,['xiaomi_touch.ko','nt36523_touch.ko','yun_backlight.ko'])]
+early = (r/'load.order').read_text().splitlines()
+platform = [name+'.ko' for name in (root/'etc/modules-load.d/00-yunluo-platform.conf').read_text().splitlines()]
+radio_names = 'cfg80211 mac80211 btif_drv connadp wmt_drv wmt_chrdev_wifi wlan_drv_gen4m_6789 bt_drv_connac1x'
+ordered = (gpu/'load.order').read_text().splitlines() + [n+'.ko' for n in radio_names.split()]
+ordered += ['xiaomi_touch.ko', 'nt36523_touch.ko', 'yun_otg.ko']
 otg = P('drivers/yun_otg')
-if 'yun_otg' not in index:
-    sys.exit('Missing yun_otg.ko; run ./build.sh drivers first')
-groups.append((root/base, ['yun_otg.ko']))
 audio = root/base/'audio'
 shutil.copytree('packaging/audio', audio)
 (audio/'load-audio').chmod(0o755)
 shutil.copyfile('packaging/resolute/audio.load.order', audio/'load.order')
-packaged = {key(n) for _, names in groups for n in names}
-names = [n for n in (audio/'load.order').read_text().splitlines() if key(n) not in packaged]
-audio_count = len(names)
-groups.append((audio/'modules', names))
-(audio/'kernel.release').write_text(k+'\n')
+packaged = {key(n) for n in early + platform + ordered + ['yun_backlight.ko']}
+audio_only = [n for n in (audio/'load.order').read_text().splitlines() if key(n) not in packaged]
+ordered += audio_only
+# Only the board services know the required panel, WMT and audio probe order.
+# Suppress alias-based udev loading while retaining explicit modprobe requests.
+policy = root/'etc/modprobe.d/yunluo.conf'
+policy.parent.mkdir(parents=True, exist_ok=True)
+policy.write_text(''.join(f'blacklist {key(n)}\n' for n in ordered))
 if firmware := os.environ.get('YUNLUO_SIPA_FIRMWARE'):
     data = P(firmware).read_bytes()
     assert hashlib.sha256(data).hexdigest() == '3ff32b863416186bb46c928d011a19dfaa02d0f94500ed2ccf0ce5601acf77f9', 'Unexpected SIPA firmware'
     (root/'usr/lib/firmware').mkdir(parents=True, exist_ok=True)
     (root/'usr/lib/firmware/sipa.bin').write_bytes(data)
-for dest,names in groups:
-    dest.mkdir(exist_ok=True,parents=True)
-    for n in names:
-        src,=index[key(n)];m=dest/n
-        run('llvm-strip','--strip-debug',src,'-o',m)
-        def info(field):return sp.check_output(['modinfo','-F',field,m],text=True).strip()
-        assert info('vermagic').split()[0]==k and key(n) not in seen,n
-        deps=set(info('depends').replace('-','_').split(','))-{''}
-        assert deps<=seen,(n,deps-seen)
-        seen.add(key(n))
-        for opt in ['--show-exports','--show-modversions']:
-            res=sp.run(['modprobe',opt,m],capture_output=True,text=True)
-            if opt=='--show-modversions':res.check_returncode();assert res.stdout.strip()
-            for line in res.stdout.splitlines():
-                c,name=line.split()
-                if opt=='--show-exports':sym.setdefault(name,int(c,16))
-                else:refs.append((n,name,int(c,16)))
+paths = []
+for n in early + platform + ['yun_backlight.ko'] + ordered:
+    src, = index[key(n)]
+    rel = P('kernel')/src.relative_to(b) if src.is_relative_to(b) else P('extra')/n
+    paths.append(str(rel))
+    m = modules/rel
+    m.parent.mkdir(parents=True, exist_ok=True)
+    run('llvm-strip','--strip-debug',src,'-o',m)
+    def info(field):return sp.check_output(['modinfo','-F',field,m],text=True).strip()
+    if n == 'nt36523_touch.ko' and 'boot_fw_ready:bool' not in info('parmtype').splitlines():
+        sys.exit('Missing NT36523 startup patch; run ./build.sh drivers first')
+    assert info('vermagic').split()[0]==k and key(n) not in seen,n
+    deps=set(info('depends').replace('-','_').split(','))-{''}
+    assert deps<=seen,(n,deps-seen)
+    seen.add(key(n))
+    for opt in ['--show-exports','--show-modversions']:
+        res=sp.run(['modprobe',opt,m],capture_output=True,text=True)
+        if opt=='--show-modversions':res.check_returncode();assert res.stdout.strip()
+        for line in res.stdout.splitlines():
+            c,name=line.split()
+            if opt=='--show-exports':sym.setdefault(name,int(c,16))
+            else:refs.append((n,name,int(c,16)))
+    if n in early:
+        shutil.copyfile(m, r/'yun/mod'/n)
 bad=[(n,name) for n,name,c in refs if sym.get(name)!=c]
-assert not bad and len(seen)==188+audio_count,(len(seen),bad[:5])
+assert not bad and len(seen)==188+len(audio_only),(len(seen),bad[:5])
 print('ABI OK:',len(seen),'modules,',len(refs),'refs',flush=True)
 def manifest(d,files):
     with (d/'SHA256SUMS').open('w') as dst:
@@ -91,9 +104,9 @@ def manifest(d,files):
             with f.open('rb') as fd:h=hashlib.file_digest(fd,'sha256').hexdigest()
             dst.write(f'{h}  {f.relative_to(d)}\n')
 for d in [gpu,radio,audio]:manifest(d,[f for f in d.rglob('*') if f.is_file()])
-shutil.copytree(r/'bundle',root,dirs_exist_ok=True)
-for n in ['modules.builtin','modules.builtin.modinfo']:shutil.copyfile(b/n,root/extra.parent/n)
-(root/extra.parent/'modules.order').write_text('extra/xiaomi_touch.ko\nextra/nt36523_touch.ko\nextra/yun_backlight.ko\n')
+for n in ['modules.builtin','modules.builtin.modinfo']:
+    shutil.copyfile(b/n, modules/n)
+(modules/'modules.order').write_text(''.join(path+'\n' for path in paths))
 units=root/'etc/systemd/system';units.mkdir(parents=True,exist_ok=True)
 for name, directory, mode in [
     ('yun-otg', root/'usr/local/sbin', 0o755),
@@ -113,7 +126,7 @@ for src in ['display/gdm/touch-init.sh','display/wayland/backlight-restore.py']:
     dest=root/base/P(src).name;shutil.copyfile(src,dest);dest.chmod(0o755)
 d=root/'etc/systemd/user/org.gnome.Shell@.service.d';d.mkdir(parents=True);shutil.copyfile('packaging/resolute/90-yunluo-cursor.conf',d/'90-yunluo-cursor.conf')
 if sys.argv[1] != 'rootfs':
-    run('tar','--owner=0','--group=0','-czf',images/'drivers.tar.gz','-C',root,'.','-C',r,'yun/mod','load.order')
+    run('tar','--owner=0','--group=0','-czf',images/'drivers.tar.gz','-C',root,'.')
 (out/'stage.path').write_text(str(work))
 if sys.argv[1]=='drivers':sys.exit(0)
 from boot import pack

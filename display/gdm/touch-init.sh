@@ -12,9 +12,8 @@ grep -qx enabled "$panel" || exit 1
 # Allow the panel reset sequence to finish before probing the shared controller.
 sleep 0.2
 
-for m in xiaomi_touch nt36523_touch; do
- if [ ! -d "/sys/module/$m" ]; then /usr/sbin/insmod "/lib/modules/$(uname -r)/extra/$m.ko"; fi
-done
+/usr/sbin/modprobe xiaomi_touch
+/usr/sbin/modprobe nt36523_touch
 
 ready=/sys/module/nt36523_touch/parameters/boot_fw_ready
 for n in $(seq 1 200); do

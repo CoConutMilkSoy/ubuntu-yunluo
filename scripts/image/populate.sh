@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 work=$1; uuid=$2; k=$3
-[[ -n ${FAKEROOTKEY:-} && $work == "$OUT"/stage.* && $uuid =~ ^[0-9a-f-]{36}$ && $k == 5.10.243-android12-9-gd92da041e3ad ]]
+[[ -n ${FAKEROOTKEY:-} && $work == "$OUT"/stage.* && $uuid =~ ^[0-9a-f-]{36}$ && $k == "$KERNEL_RELEASE" ]]
 r=$work/system; img=$work/release/rootfs.ext4
 [[ -d $r && ! -e $img && ! -L $img ]]
 mkdir -p "$r/config"

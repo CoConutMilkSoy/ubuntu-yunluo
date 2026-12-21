@@ -66,7 +66,7 @@ case ${1:-status} in
         touch "$owner"
         echo 2 > "$mode"
         idle || exit 1
-        insmod /usr/local/lib/yunluo/yun_otg.ko
+        modprobe yun_otg
         for i in {1..60}; do
             [[ $(cat "$flag") == Y ]] || break
             if compgen -G '/sys/class/udc/musb-hdrc/device/usb*/[0-9]*-*/idVendor' >/dev/null; then
@@ -81,7 +81,7 @@ case ${1:-status} in
         ;;
     cleanup)
         [[ -e "$owner" ]] || exit 0
-        if [[ -e "$flag" ]]; then rmmod yun_otg; fi
+        if [[ -e "$flag" ]]; then modprobe -r yun_otg; fi
         # Wait for the TCPC detach notifier to finish before releasing forced host.
         sleep 2
         echo 1 > "$mode"

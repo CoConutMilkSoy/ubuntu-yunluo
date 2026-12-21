@@ -1,19 +1,13 @@
 #!/bin/sh
 set -eu
 cd /usr/local/lib/yunluo/audio
-[ "$(uname -r)" = "$(cat kernel.release)" ]
 sha256sum -c SHA256SUMS >/dev/null
 sipa_loaded=0
 while IFS= read -r file; do
     name=$(printf '%s' "${file%.ko}" | tr - _)
     [ ! -d "/sys/module/$name" ] || continue
-    if [ -f "modules/$file" ]; then
-        /usr/sbin/insmod "modules/$file"
-        if [ "$name" = snd_soc_sipa ]; then sipa_loaded=1; fi
-    else
-        printf 'Missing prerequisite module: %s\n' "$file" >&2
-        exit 1
-    fi
+    /usr/sbin/modprobe "$name"
+    if [ "$name" = snd_soc_sipa ]; then sipa_loaded=1; fi
 done < load.order
 # The vendor codec schedules its firmware request 5 s after probe.
 # Give it time to initialize before the display manager can select Speaker.
