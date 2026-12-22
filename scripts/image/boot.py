@@ -4,12 +4,13 @@ import gzip, struct, subprocess
 from pathlib import Path
 
 
-def pack(tree, kernel, target):
+def pack(tree, kernel, target, *, build_identity=b'yunluo@resolute-lab'):
     paths = sorted(str(f.relative_to(tree)) for f in tree.rglob('*'))
     raw = subprocess.check_output(['cpio', '--quiet', '-o', '-H', 'newc',
         '--reproducible', '--owner=0:0'], cwd=tree, input=('\n'.join(paths)+'\n').encode())
     data = kernel.read_bytes()
-    assert b'yunluo@resolute-lab' in gzip.decompress(data)
+    if build_identity not in gzip.decompress(data):
+        raise ValueError("Unexpected kernel build identity")
     header = bytearray(Path('runtime/boot-v4.header').read_bytes())
     assert len(header)==4096 and header[:8]==b'ANDROID!'
     assert struct.unpack_from('<I', header, 40)[0]==4 and not any(header[1580:1584])
