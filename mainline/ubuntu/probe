@@ -1,0 +1,80 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Executed with the static BusyBox inside the volatile Ubuntu root.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C SYSTEMD_PAGER=cat
+dir=/usr/lib/yunluo-mainline-test
+bb=$dir/busybox
+mode=$1
+report() {
+    printf '<5>YUNLUO_MAINLINE ubuntu %s\n' "$*" > /dev/kmsg
+    # PID 1 can lower console_loglevel. The VM test consumes the UART
+    # stream as well as checking the framebuffer before DRM shuts down.
+    if [ "$mode" = qemu ]; then
+        printf 'YUNLUO_MAINLINE ubuntu %s\n' "$*" > /dev/ttyAMA0
+    fi
+}
+finish() {
+    report "return=$1"
+    if [ "$mode" = qemu ]; then
+        "$bb" poweroff -f
+    else
+        "$dir/reboot-bootloader" || "$bb" reboot -f
+    fi
+    exit 1
+}
+if [ "$2" = timer ]; then
+    # This process must not depend on D-Bus, dynamically linked utilities
+    # or the success of the graphical boot.
+    seconds=60
+    [ "$mode" = qemu ] && seconds=240
+    echo -900 > /proc/self/oom_score_adj
+    report "timer=$seconds"
+    : > "$dir/armed"
+    "$bb" sleep "$seconds"
+    finish timeout
+fi
+
+state() {
+    "$bb" timeout 3 systemctl -q is-active "$1" && echo 1 || echo 0
+}
+has_wayland() {
+    for display in /run/user/*/wayland-[0-9]*; do
+        [ ! -S "$display" ] || return 0
+    done
+    return 1
+}
+while :; do
+    read -r comm < /proc/1/comm
+    [ "$comm" != systemd ] || break
+    "$bb" sleep 1
+done
+"$bb" grep -q ' / overlay rw,' /proc/1/mounts || finish root
+report 'pid1=systemd root=overlay'
+previous=
+while :; do
+    multi=$(state multi-user.target)
+    graphics=$(state graphical.target)
+    gdm=$(state gdm.service)
+    drm=0; greeter=0; shell=0; wayland=0
+    [ ! -c /dev/dri/card0 ] || drm=1
+    "$bb" grep -qs '^CLASS=greeter$' /run/systemd/sessions/* && greeter=1
+    "$bb" grep -qsx gnome-shell /proc/[0-9]*/comm && shell=1
+    has_wayland && wayland=1
+    now="multi=$multi graphical=$graphics gdm=$gdm drm=$drm greeter=$greeter shell=$shell wayland=$wayland"
+    if [ "$now" != "$previous" ]; then report "$now"; previous=$now; fi
+    if [ "$multi$graphics$gdm$drm$greeter$shell$wayland" = 1111111 ]; then
+        # Under TCG the llvmpipe shader compiler can take much longer
+        # than GDM's D-Bus registration and Wayland socket setup.
+        settle=20
+        [ "$mode" = qemu ] && settle=55
+        "$bb" sleep "$settle"
+        if "$bb" grep -qsx gnome-shell /proc/[0-9]*/comm &&
+            "$bb" grep -qs '^CLASS=greeter$' /run/systemd/sessions/* &&
+            has_wayland && [ "$(state gdm.service)" = 1 ]; then
+            report 'greeter=stable'
+            "$bb" sleep 5
+            finish complete
+        fi
+    fi
+    "$bb" sleep 2
+done

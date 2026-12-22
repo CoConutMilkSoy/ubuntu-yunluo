@@ -1,0 +1,184 @@
+#!/yunluo/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# This is an opt-in Ubuntu bring-up image. Never repair, install or fall
+# back to a shell on any disk. The root and all system changes are ephemeral.
+bb=/yunluo/busybox
+"$bb" mount -t devtmpfs devtmpfs /dev || exit 1
+"$bb" mount -t proc proc /proc || exit 1
+"$bb" mount -t sysfs sysfs /sys || exit 1
+"$bb" mkdir -p /yunluo/bin || exit 1
+"$bb" --install -s /yunluo/bin || exit 1
+export PATH=/yunluo/bin
+
+report() {
+    printf '<5>YUNLUO_MAINLINE %s\n' "$*" > /dev/kmsg
+}
+
+mode=board
+fail() {
+    report "ubuntu failed=$1"
+    if [ "$mode" = qemu ]; then
+        poweroff -f
+    else
+        /yunluo/reboot-bootloader || reboot -f
+    fi
+    exit 1
+}
+
+read -r release < /proc/sys/kernel/osrelease
+read -r online < /sys/devices/system/cpu/online
+read -r clock < /sys/devices/system/clocksource/clocksource0/current_clocksource
+read -r args < /proc/cmdline
+report "init kernel=$release cpus=$online clock=$clock"
+if [ -r /sys/class/graphics/fb0/virtual_size ]; then
+    read -r resolution < /sys/class/graphics/fb0/virtual_size
+    report "fb0=$resolution"
+fi
+compat=/sys/firmware/devicetree/base/compatible
+sectors=226951104
+if grep -aq 'linux,dummy-virt' "$compat"; then
+    case " $args " in
+        *' yunluo.test=qemu '*) mode=qemu; sectors=10485760 ;;
+        *) fail platform ;;
+    esac
+elif ! grep -aq 'xiaomi,yunluo' "$compat"; then
+    fail platform
+fi
+report "ubuntu start=$mode"
+if [ "$mode" = board ]; then
+    wdt=/sys/class/watchdog/watchdog0
+    [ -r "$wdt/timeout" ] && read -r timeout < "$wdt/timeout" || fail watchdog
+    report "ubuntu watchdog=mtk timeout=$timeout"
+fi
+# A named GPT partition on the expected bus is mandatory. Do not guess a
+# Linux disk letter, accept duplicate names, or probe unrelated filesystems.
+rootdev=
+for n in $(seq 1 120); do
+    for node in /sys/class/block/*; do
+        [ -r "$node/partition" ] || continue
+        grep -qx PARTNAME=userdata "$node/uevent" || continue
+        [ -z "$rootdev" ] || fail ambiguous
+        rootdev=/dev/${node##*/}
+        case "$mode:$rootdev" in
+            board:/dev/sd[a-z][0-9]*|qemu:/dev/vd[a-z][0-9]*) ;;
+            *) fail bus ;;
+        esac
+        read -r size < "$node/size"
+        [ "$size" = "$sectors" ] || fail size
+    done
+    [ -z "$rootdev" ] || break
+    usleep 100000
+done
+if [ -z "$rootdev" ]; then
+    if [ ! -d /sys/bus/platform/devices/11270000.ufs/driver ]; then
+        fail host
+    elif [ ! -d /sys/class/scsi_host/host0 ]; then
+        fail scsi
+    else
+        fail userdata
+    fi
+fi
+# Set the disks and their individual partitions read-only before userspace
+# starts, independent of ext4's read-only mount. No swap or host automount.
+for node in /sys/class/block/sd* /sys/class/block/vd*; do
+    [ -r "$node/ro" ] || continue
+    dev=/dev/${node##*/}
+    read -r ro < "$node/ro"
+    if [ "$ro" != 1 ]; then blockdev --setro "$dev" || fail readonly; fi
+    [ "$(blockdev --getro "$dev")" = 1 ] || fail readonly
+done
+[ "$(blockdev --getro "$rootdev")" = 1 ] || fail readonly
+report "ubuntu disk=userdata sectors=$sectors ro=1"
+# Little-endian ext4 s_magic, s_state and s_feature_incompat. Refuse
+# filesystem errors and incomplete superblock reads.
+set -- $(od -An -tu2 -j 1080 -N 4 "$rootdev")
+[ "$#" = 2 ] && [ "$1" = 61267 ] || fail ext4
+[ "$2" = 1 ] || fail unclean
+recovery_bit() {
+    set -- $(od -An -tu4 -j 1120 -N 4 "$1")
+    [ "$#" = 1 ] && echo $(($1 & 4))
+}
+mkdir -p /lower /ram /newroot || fail mkdir
+lowerdev=$rootdev
+case "$(recovery_bit "$rootdev")" in
+    0) report 'ubuntu journal=clean' ;;
+    4)
+        # A normal reboot can leave a journal. Let ext4 replay it only
+        # into a nonpersistent snapshot, never onto the installed disk.
+        [ ! -e /dev/dm-0 ] || fail snapshot
+        /yunluo/ram-snapshot "$rootdev" || fail snapshot
+        lowerdev=/dev/dm-0
+        [ "$(cat /sys/block/dm-0/dm/name)" = yunluo-ram ] &&
+            [ "$(cat /sys/block/dm-0/size)" = "$sectors" ] &&
+            [ "$(blockdev --getro "$rootdev")" = 1 ] || fail snapshot
+        mount -t ext4 -o ro,noatime "$lowerdev" /lower || fail replay
+        umount /lower && blockdev --setro "$lowerdev" || fail replay
+        [ "$(blockdev --getro "$lowerdev")" = 1 ] &&
+            [ "$(blockdev --getro "$rootdev")" = 1 ] &&
+            [ "$(recovery_bit "$lowerdev")" = 0 ] &&
+            [ "$(recovery_bit "$rootdev")" = 4 ] || fail recovery
+        report 'ubuntu journal=ram-snapshot origin_ro=1 origin_recovery=1 snapshot_recovery=0'
+        ;;
+    *) fail ext4 ;;
+esac
+mount -t ext4 -o ro,noload,noatime "$lowerdev" /lower || fail mount
+[ -f /lower/etc/yunluo-installed ] && [ -x /lower/usr/lib/systemd/systemd ] &&
+    grep -qx ID=ubuntu /lower/usr/lib/os-release || fail identity
+mount -t tmpfs -o mode=0755,size=768m tmpfs /ram || fail tmpfs
+mkdir /ram/upper /ram/work || fail tmpfs
+mount -t overlay -o lowerdir=/lower,upperdir=/ram/upper,workdir=/ram/work overlay /newroot || fail overlay
+# Verify that a write lands only in the volatile upper layer.
+testfile=/.yunluo-test-upper
+[ ! -e "/lower$testfile" ] && touch "/newroot$testfile" &&
+    [ -f "/ram/upper$testfile" ] && [ ! -e "/lower$testfile" ] || fail copyup
+rm "/newroot$testfile" || fail copyup
+report 'ubuntu lower=ext4 ro=1 noload=1 upper=tmpfs root=overlay'
+case "$mode $args " in
+    qemu*' yunluo.mount-only '*) report 'ubuntu mount=verified'; poweroff -f; exit 1 ;;
+esac
+# Drop the backing mounts from the namespace. Overlayfs pins them until
+# reboot. Never expose an alternative writable root to the guest.
+umount -l /lower && umount -l /ram || fail detach
+
+units=/newroot/etc/systemd/system
+probe=/usr/lib/yunluo-mainline-test
+mkdir -p "/newroot$probe" "$units/gdm.service.d" /newroot/etc/gdm3 || fail setup
+cp /yunluo/busybox /yunluo/reboot-bootloader /yunluo/probe "/newroot$probe/" || fail setup
+# Suppress the downstream 5.10 module loaders, tablet daemons, remote
+# login, unattended upgrades and potentially persistent guest actions.
+for unit in "$units"/yunluo-*.service "$units"/yun-otg*.service \
+        "$units"/*target.wants/yunluo-*.service "$units"/*target.wants/lxc*.service \
+        "$units"/*target.wants/snapd*.service "$units"/*target.wants/cloud-*.service \
+        "$units"/timers.target.wants/*.timer serial-getty@ttyGS0.service \
+        systemd-modules-load.service systemd-pstore.service systemd-fsck-root.service \
+        systemd-networkd-wait-online.service NetworkManager-wait-online.service \
+        ssh.service ssh.socket waydroid-container.service snapd.socket \
+        fwupd.service apt-daily.service apt-daily-upgrade.service fstrim.service \
+        systemd-suspend.service systemd-hibernate.service; do
+    case "$unit" in *'*'*) continue ;; esac
+    ln -sfn /dev/null "$units/${unit##*/}" || fail mask
+done
+rm -f /newroot/etc/fstab /newroot/etc/gdm3/custom.conf "$units/gdm.service.d/yunluo.conf" || fail setup
+: > /newroot/etc/fstab || fail setup
+printf '[daemon]\nAutomaticLoginEnable=false\nTimedLoginEnable=false\n' > /newroot/etc/gdm3/custom.conf || fail setup
+printf '[Service]\nEnvironment=LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe\n' \
+    > "$units/gdm.service.d/99-mainline.conf" || fail setup
+# Use a separate PID outside the systemd job graph to guarantee a bounded
+# test even if systemd cannot reach sysinit.target. No interactive console.
+report 'ubuntu switching=systemd'
+mount -o bind /dev /newroot/dev || fail move
+mount -o move /sys /newroot/sys && mount -o move /proc /newroot/proc || fail move
+# ash opens /dev/null while starting a background job even when stdin has
+# been redirected. Keep the original devtmpfs until the timer is armed.
+for role in timer check; do
+    "$bb" chroot /newroot "$probe/busybox" sh "$probe/probe" "$mode" "$role" \
+        </newroot/dev/null >/newroot/dev/null 2>&1 &
+done
+for n in $(seq 1 50); do
+    [ ! -f "/newroot$probe/armed" ] || break
+    usleep 100000
+done
+[ -f "/newroot$probe/armed" ] || fail timer
+umount -l /dev || fail detach
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+exec "$bb" switch_root /newroot /usr/lib/systemd/systemd
