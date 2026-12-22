@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+#include "mt6789-xiaomi-yunluo.dts"
+#include <dt-bindings/clock/mediatek,mt6789-infracfg.h>
+#include <dt-bindings/reset/ti-syscon.h>
+
+&clk26m {
+	clock-output-names = "clk26m";
+};
+
+/ {
+	chosen {
+		bootargs = "console=tty0 rdinit=/yunluo/init panic=10 loglevel=6 systemd.gpt_auto=no fstab=no fsck.mode=skip systemd.show_status=yes systemd.log_target=kmsg systemd.log_level=notice systemd.unit=graphical.target";
+	};
+
+	/* Keep top-level clock parents and VEMC at LK's boot settings. */
+	clock-ufs {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <192000000>;
+		clock-output-names = "ufs_ck";
+	};
+
+	clock-ufs-aes {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <416000000>;
+		clock-output-names = "aes_ufsfde_ck";
+	};
+
+	vemc: regulator-vemc {
+		compatible = "regulator-fixed";
+		regulator-name = "vemc-lk";
+		regulator-min-microvolt = <3000000>;
+		regulator-max-microvolt = <3000000>;
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
+	soc {
+		infra: syscon@10001000 {
+			compatible = "mediatek,mt6789-infracfg-ao", "syscon", "simple-mfd";
+			reg = <0 0x10001000 0 0x1000>;
+			#clock-cells = <1>;
+
+			infra_rst: reset-controller {
+				compatible = "ti,syscon-reset";
+				#reset-cells = <1>;
+				ti,reset-bits =
+					<0x130 15 0x134 15 0 0 (ASSERT_SET | DEASSERT_SET | STATUS_NONE)>,
+					<0x140 7 0x144 7 0 0 (ASSERT_SET | DEASSERT_SET | STATUS_NONE)>,
+					<0x150 21 0x154 21 0 0 (ASSERT_SET | DEASSERT_SET | STATUS_NONE)>;
+			};
+		};
+
+		ufs@11270000 {
+			compatible = "mediatek,mt6789-ufshci", "mediatek,mt8183-ufshci";
+			reg = <0 0x11270000 0 0x2300>;
+			interrupts = <GIC_SPI 137 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&infra CLK_INFRA_UFS>, <&infra CLK_INFRA_UFS_SAP_BCLK>,
+				 <&infra CLK_INFRA_UNIPRO_TICK>, <&infra CLK_INFRA_UNIPRO_SYSCLK>,
+				 <&infra CLK_INFRA_UFS_AES>;
+			clock-names = "ufs", "ufs_mp", "unipro_tick", "unipro_sys", "ufs_aes";
+			freq-table-hz = <0 0>, <0 0>, <0 0>, <0 0>, <0 0>;
+			resets = <&infra_rst 0>, <&infra_rst 1>, <&infra_rst 2>;
+			reset-names = "hci_rst", "unipro_rst", "crypto_rst";
+			vcc-supply = <&vemc>;
+			lanes-per-direction = <2>;
+			/* HCI 0x20160706 has one IRQ and an invalid LSDBS bit. */
+			mediatek,ufs-disable-mcq;
+		};
+	};
+};

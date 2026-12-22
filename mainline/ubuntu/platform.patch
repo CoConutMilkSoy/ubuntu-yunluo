@@ -1,0 +1,21 @@
+--- a/drivers/clk/mediatek/Makefile
++++ b/drivers/clk/mediatek/Makefile
+@@ -3,0 +4 @@
++obj-$(CONFIG_COMMON_CLK_MT6789) += clk-mt6789-ufs.o
+--- a/drivers/clk/mediatek/Kconfig
++++ b/drivers/clk/mediatek/Kconfig
+@@ -12,0 +13,6 @@
++
++config COMMON_CLK_MT6789
++	bool "MediaTek MT6789 infrastructure clocks"
++	select COMMON_CLK_MEDIATEK
++	help
++	  Enable the INFRA_AO clock gates for the MT6789 UFS host.
+--- a/arch/arm64/boot/dts/mediatek/Makefile
++++ b/arch/arm64/boot/dts/mediatek/Makefile
+@@ -5,0 +6 @@
++dtb-$(CONFIG_ARCH_MEDIATEK) += mt6789-xiaomi-yunluo-ubuntu.dtb
+--- a/arch/arm64/kernel/Makefile
++++ b/arch/arm64/kernel/Makefile
+@@ -45,0 +46 @@
++obj-$(CONFIG_YUNLUO_LK_HANDOFF)		+= yunluo-log-store.o

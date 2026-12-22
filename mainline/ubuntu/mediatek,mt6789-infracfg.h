@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: GPL-2.0-only OR MIT */
+#ifndef _DT_BINDINGS_CLK_MT6789_INFRA_H
+#define _DT_BINDINGS_CLK_MT6789_INFRA_H
+
+#define CLK_INFRA_UNIPRO_SYSCLK		0
+#define CLK_INFRA_UNIPRO_TICK		1
+#define CLK_INFRA_UFS_SAP_BCLK		2
+#define CLK_INFRA_UFS			3
+#define CLK_INFRA_UFS_AES		4
+
+#endif
