@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+/* Synthetic loader input. Addresses are chosen to fit QEMU virt RAM. */
+/dts-v1/;
+/memreserve/ 0x54000000 0x1000;
+
+/ {
+	model = "MT8781V/NA";
+	compatible = "mediatek,MT6789";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0 0x40000000 1 0>;
+	};
+
+	gpio-keys { hall_key {}; };
+	panel { compatible = "l83_36_02_0a_cphy_vdo,lcm"; };
+	chosen {
+		bootargs = "androidboot.test=must-not-be-inherited";
+		linux,initrd-start = <0x58000000>;
+		linux,initrd-end = <0x58200000>;
+		atag,videolfb-fb_base_l = <0x52000000>;
+		atag,videolfb-fb_base_h = <0>;
+		atag,videolfb-islcmfound = <1>;
+		atag,videolfb-vramSize = <0x1c10000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		firmware@44000000 {
+			compatible = "mediatek,BL31-reserved";
+			reg = <0 0x44000000 0 0x200000>;
+			no-map;
+		};
+		tee@44400000 {
+			compatible = "mediatek,tee-reserved";
+			reg = <0 0x44400000 0 0x100000>;
+			no-map;
+		};
+		scp@44600000 {
+			compatible = "mediatek,SCP-reserved";
+			reg = <0 0x44600000 0 0x100000>;
+			no-map;
+		};
+		sspm@44800000 {
+			compatible = "mediatek,SSPM-reserved";
+			reg = <0 0x44800000 0 0x100000>;
+			no-map;
+		};
+		mcupm@44a00000 {
+			compatible = "mediatek,MCUPM-reserved";
+			reg = <0 0x44a00000 0 0x100000>;
+			no-map;
+		};
+		gz@44c00000 {
+			compatible = "mediatek,gz";
+			reg = <0 0x44c00000 0 0x100000>;
+			no-map;
+		};
+		pstore@48090000 {
+			compatible = "mediatek,pstore";
+			reg = <0 0x48090000 0 0xe0000>;
+			no-map;
+		};
+		framebuffer@52000000 {
+			compatible = "mediatek,framebuffer";
+			reg = <0 0x52000000 0 0x1d3c000>;
+		};
+		cma {
+			compatible = "shared-dma-pool";
+			size = <0 0x100000>;
+			reusable;
+		};
+	};
+};
