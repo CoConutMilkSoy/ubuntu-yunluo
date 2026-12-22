@@ -13,7 +13,9 @@ run = lambda *args, **kw: sp.run(args, check=True, **kw)
 # The minimal archive and local DEB pool are maintainer inputs only.
 ledger = P('runtime/SHA256SUMS').read_text().splitlines()
 checks = [l for l in ledger if not l.split('  ',1)[1].startswith(('packages/', 'ubuntu/'))]
-assert len(checks) >= 14
+inputs = {path: digest for digest, path in (line.split('  ', 1) for line in checks)}
+if len(inputs) < 15 or 'firmware/sipa.bin' not in inputs:
+    sys.exit('Incomplete board firmware manifest in runtime/SHA256SUMS')
 run('sha256sum','--quiet','-c','-',cwd='runtime',input='\n'.join(checks)+'\n',text=True)
 work = P(tempfile.mkdtemp(dir=out, prefix='stage.'))
 r = work/'initramfs'
@@ -38,9 +40,24 @@ modules = root/'usr/lib/modules'/k
 gpu,radio = (root/base/n for n in ['gpu','radio'])
 for d in [gpu,radio]:shutil.copytree(P('packaging')/d.name,d)
 for f in [gpu/'load-gpu',radio/'init.sh',radio/'wait.sh']: f.chmod(0o755)
-for f in P('runtime/firmware').iterdir():
-    for dest in ([root/'usr/lib/firmware'] if f.name.startswith('novatek') else [root/'usr/lib/firmware',root/'vendor/firmware']):
-        dest.mkdir(parents=True, exist_ok=True);shutil.copyfile(f,dest/f.name)
+# Only install checksummed files. The tablet uses the vendor firmware path
+# for the amplifier, the Linux path for touch, and both paths for radio.
+firmware = {}
+for path, digest in inputs.items():
+    if not path.startswith('firmware/'):
+        continue
+    name = P(path).name
+    if name == 'sipa.bin':
+        directories = ['vendor/firmware']
+    elif name.startswith('novatek_'):
+        directories = ['usr/lib/firmware']
+    else:
+        directories = ['usr/lib/firmware', 'vendor/firmware']
+    for directory in directories:
+        dest = P(directory)/name
+        (root/directory).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(P('runtime')/path, root/dest)
+        firmware[dest] = digest
 
 def key(f):return P(f).stem.replace('-','_')
 index={}
@@ -80,11 +97,6 @@ ordered += camera_modules
 policy = root/'etc/modprobe.d/yunluo.conf'
 policy.parent.mkdir(parents=True, exist_ok=True)
 policy.write_text(''.join(f'blacklist {key(n)}\n' for n in ordered))
-if firmware := os.environ.get('YUNLUO_SIPA_FIRMWARE'):
-    data = P(firmware).read_bytes()
-    assert hashlib.sha256(data).hexdigest() == '3ff32b863416186bb46c928d011a19dfaa02d0f94500ed2ccf0ce5601acf77f9', 'Unexpected SIPA firmware'
-    (root/'usr/lib/firmware').mkdir(parents=True, exist_ok=True)
-    (root/'usr/lib/firmware/sipa.bin').write_bytes(data)
 paths = []
 for n in early + platform + ['yun_backlight.ko'] + ordered:
     src, = index[key(n)]
@@ -162,6 +174,11 @@ process = sp.run(['fakeroot', '--', 'bash', 'scripts/image/rootfs.sh', work, str
 if process.returncode:
     print(f'Rootfs failed (rc={process.returncode}). Preserved: {work}', file=sys.stderr)
     raise SystemExit(process.returncode)
+for dest, digest in firmware.items():
+    data = sp.check_output(['debugfs', '-R', f'cat /{dest}', result/'rootfs.ext4'], stderr=sp.PIPE)
+    if hashlib.sha256(data).hexdigest() != digest:
+        sys.exit(f'Missing or mismatched firmware in rootfs.ext4: /{dest}')
+print('Firmware OK:', len(firmware), 'installed files')
 manifest(result,[result/n for n in ('rootfs.ext4','boot.img','rootfs.uuid')])
 print('Complete image pair:',result)
 (out/'release.path').write_text(str(result)+'\n')
