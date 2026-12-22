@@ -1,0 +1,31 @@
+--- a/arch/arm64/kernel/Makefile
++++ b/arch/arm64/kernel/Makefile
+@@ -44,0 +45 @@
++obj-$(CONFIG_YUNLUO_LK_HANDOFF)		+= yunluo-fdt.o yunluo.dtb.o
+--- a/arch/arm64/kernel/setup.c
++++ b/arch/arm64/kernel/setup.c
+@@ -57,0 +58,2 @@
++#include "yunluo-fdt.h"
++
+@@ -176 +178 @@
+-	if (dt_virt)
++	if (dt_virt) {
+@@ -177,0 +180,4 @@
++		if (IS_ENABLED(CONFIG_YUNLUO_LK_HANDOFF) &&
++		    yunluo_fdt_fixup(dt_virt, size) < 0)
++			panic("yunluo: invalid bootloader memory handoff");
++	}
+--- a/arch/arm64/Kconfig.platforms
++++ b/arch/arm64/Kconfig.platforms
+@@ -198,0 +199,7 @@
++
++config YUNLUO_LK_HANDOFF
++	bool "Xiaomi Redmi Pad LK device tree handoff"
++	depends on ARCH_MEDIATEK
++	help
++	  Import the bootloader's memory map, reserved regions and initrd
++	  into the built-in Yunluo device tree before the initial OF scan.
+--- a/arch/arm64/boot/dts/mediatek/Makefile
++++ b/arch/arm64/boot/dts/mediatek/Makefile
+@@ -4,0 +5 @@
++dtb-$(CONFIG_ARCH_MEDIATEK) += mt6789-xiaomi-yunluo.dtb

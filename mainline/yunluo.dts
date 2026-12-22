@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+/* Link the same DTB that is built by the standalone mediatek/ target. */
+#include "../boot/dts/mediatek/mt6789-xiaomi-yunluo.dts"
