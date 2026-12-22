@@ -20,8 +20,8 @@ ARGS = "console=ttyAMA0 rdinit=/yunluo/init loglevel=7 panic=2"
 MARKER = b"YUNLUO_MAINLINE init kernel=7.4.0-yunluo-mainline cpus=0-7 clock=arch_sys_counter"
 
 
-def unpack(tmp):
-    data = BOOT.read_bytes()
+def unpack(tmp, boot=BOOT):
+    data = boot.read_bytes()
     require(data[:8] == b"ANDROID!" and struct.unpack_from("<I", data, 40)[0] == 4, "not v4")
     klen, rlen = struct.unpack_from("<II", data, 8)
     start = 4096 + (klen + 4095) // 4096 * 4096

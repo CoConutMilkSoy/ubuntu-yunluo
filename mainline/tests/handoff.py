@@ -11,6 +11,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "build/mainline"
 BOARD = OUT / "images/mt6789-xiaomi-yunluo.dtb"
+if os.environ.get("YUNLUO_TEST_PROFILE") == "ubuntu":
+    OUT = OUT / "ubuntu"
+    BOARD = OUT / "images/mt6789-xiaomi-yunluo-ubuntu.dtb"
 FIXTURE = OUT / "lk.dtb"
 
 
