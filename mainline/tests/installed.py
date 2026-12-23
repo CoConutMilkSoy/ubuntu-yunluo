@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Exercise the production kernel and initramfs on a private writable qcow2."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from boot import INITRD
+from handoff import BOARD, OUT, require, put
+from ubuntu import DISK, QEMU, prepare
+
+IMAGE = BOARD.parent / "yunluo-ubuntu-installed.img"
+PACKAGE = BOARD.parent / "yunluo-mainline-root.tar"
+ID = (BOARD.parent / "build-id").read_text().strip()
+
+# Only the staging boot gets this extra init. The subsequent two runs boot
+# the unmodified v4 payload from disk, with a test unit on the guest root.
+STAGE = """#!/yunluo/sh
+set -eu
+bb=/yunluo/busybox
+$bb mount -t devtmpfs devtmpfs /dev
+$bb mount -t proc proc /proc
+$bb mount -t sysfs sysfs /sys
+$bb grep -aq 'linux,dummy-virt' /sys/firmware/devicetree/base/compatible
+$bb mkdir /guest
+for n in $($bb seq 1 100); do
+    [ ! -b /dev/vda1 ] || break
+    $bb usleep 50000
+done
+$bb mount -t ext4 /dev/vda1 /guest
+$bb tar -xf /provision.tar -C /guest
+echo '/dev/vda1 / ext4 defaults,noatime,errors=remount-ro 0 1' >/guest/etc/fstab
+$bb cp /persist-check /guest/usr/local/sbin/persist-check
+$bb cp /persist-check.service /guest/etc/systemd/system/persist-check.service
+$bb sync
+$bb umount /guest
+echo 'YUNLUO_QA provisioned'
+$bb poweroff -f
+"""
+CHECK = """#!/bin/sh
+set -eu
+test "$(cat /proc/1/comm)" = systemd
+systemctl -q is-active systemd-remount-fs.service
+test "$(findmnt -n -o FSTYPE /)" = ext4
+test "$(findmnt -n -o SOURCE /)" = /dev/vda1
+test "$(uname -r)" = 7.4.0-yunluo-mainline-13
+cd /
+sha256sum --quiet -c /usr/lib/yunluo-mainline-13/SHA256SUMS
+for module in wlan_drv_gen4m_6789 yun-isp yun-sensors yun_camera mtk_iommu mtk-smi yunluo-bma4xy mt6779-keypad mtk-pmic-keys mt6789-mt6366; do
+    modprobe --show-depends "$module" >/dev/null
+done
+test ! -e /run/systemd/generator.early/yunluo-mainline-platform.service
+if test -f /var/lib/test-yunluo-persistence; then
+    cmp /var/lib/test-yunluo-persistence /usr/lib/yunluo-mainline-13/build-id
+    echo 'YUNLUO_QA readback-ok'
+else
+    cp /usr/lib/yunluo-mainline-13/build-id /var/lib/test-yunluo-persistence
+    sync
+    echo 'YUNLUO_QA written'
+fi
+"""
+UNIT = """[Unit]
+Description=Verify persistent root
+SuccessAction=poweroff
+FailureAction=poweroff
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/usr/local/sbin/persist-check
+"""
+
+
+def boot(tmp, args, name, expected):
+    path = OUT / f"qemu-installed-{name}.log"
+    with path.open("wb") as log:
+        subprocess.run(QEMU + ["-machine", "virt,gic-version=3",
+                       "-device", f"loader,file=initrd,addr={INITRD:#x},force-raw=on",
+                       "-dtb", "test.dtb", "-append", args,
+                       "-drive", "if=none,id=ubuntu,format=qcow2,file=test.qcow2",
+                       "-device", "virtio-blk-device,drive=ubuntu"],
+                       cwd=tmp, stdout=log, stderr=subprocess.STDOUT, timeout=250, check=True)
+    data = path.read_bytes()
+    require(expected.encode() in data and b"Kernel panic" not in data and
+            b"reboot: Power down" in data, f"QEMU installed {name} failed, see {path}")
+    if name in ("write", "read"):
+        require(f"installed root=ext4 rw=1 build={ID}".encode() in data, "wrong rw root")
+    print("QEMU installed", name, "OK", flush=True)
+
+
+def main():
+    with tempfile.TemporaryDirectory(dir=OUT) as folder:
+        tmp = Path(folder)
+        args = prepare(tmp, IMAGE).replace("loglevel=5", "loglevel=7")
+        args += " systemd.unit=persist-check.service systemd.mask=systemd-networkd-wait-online.service"
+        subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw",
+                        "-b", DISK, tmp / "test.qcow2"], check=True)
+        boot(tmp, args, "unprovisioned", "installed failed=identity")
+        raw = (tmp / "initrd").read_bytes()
+        (tmp / "yunluo").mkdir()
+        for name, data in (("yunluo/qa", STAGE), ("persist-check", CHECK),
+                           ("persist-check.service", UNIT)):
+            p = tmp / name
+            p.write_text(data)
+            p.chmod(0o755 if name != "persist-check.service" else 0o644)
+        os.link(PACKAGE, tmp / "provision.tar")
+        prefix = subprocess.check_output(["cpio", "--quiet", "-o", "-H", "newc", "--owner=0:0"],
+                    input=b"yunluo\nyunluo/qa\npersist-check\npersist-check.service\nprovision.tar\n",
+                    cwd=tmp)
+        (tmp / "initrd").write_bytes(prefix + raw)
+        put(tmp / "test.dtb", "/chosen", "linux,initrd-end", hex(INITRD + len(raw) + len(prefix)))
+        boot(tmp, args.replace("rdinit=/yunluo/init", "rdinit=/yunluo/qa"),
+             "stage", "YUNLUO_QA provisioned")
+        (tmp / "initrd").write_bytes(raw)
+        put(tmp / "test.dtb", "/chosen", "linux,initrd-end", hex(INITRD + len(raw)))
+        boot(tmp, args, "write", "YUNLUO_QA written")
+        boot(tmp, args, "read", "YUNLUO_QA readback-ok")
+
+
+if __name__ == "__main__":
+    main()

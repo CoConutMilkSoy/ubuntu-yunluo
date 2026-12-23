@@ -24,11 +24,15 @@ def check_lid():
     bus = dbus.SystemBus()
     lid = bool(get(bus, service, obj, manager, "LidClosed"))
     action = str(get(bus, service, obj, manager, "HandleLidSwitch"))
-    panel = Path("/sys/class/drm/card0-DSI-1/dpms").read_text().strip()
+    backlight = Path("/sys/class/backlight/yunluo-panel/bl_power")
+    if backlight.exists():
+        panel = "Off" if int(backlight.read_text()) else "On"
+        unit = ["systemctl", "is-active", "--quiet", "yunluo-mainline-lid"]
+    else:
+        panel = Path("/sys/class/drm/card0-DSI-1/dpms").read_text().strip()
+        unit = ["systemctl", "--user", "is-active", "--quiet", "yunluo-lid"]
     print("Cover", "closed" if lid else "open", "policy", action, "panel", panel)
-    subprocess.run(
-        ["systemctl", "--user", "is-active", "--quiet", "yunluo-lid"], check=True
-    )
+    subprocess.run(unit, check=True)
     if action != "lock":
         raise RuntimeError("Unexpected lid policy")
 
@@ -89,9 +93,11 @@ def check_motion():
 
 
 def check_mic(sample):
-    node = "alsa_input.platform-soc_sound.HiFi__Mic__source"
     status = subprocess.check_output(["wpctl", "status", "-n"], text=True)
-    if node not in status:
+    node = next((f"alsa_input.platform-{card}.HiFi__Mic__source"
+                 for card in ("soc_sound", "sound")
+                 if f"alsa_input.platform-{card}.HiFi__Mic__source" in status), None)
+    if not node:
         raise RuntimeError("PipeWire internal microphone missing")
     print("PipeWire", node)
     if not sample:

@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Wait for the original board's PMIC, IIO channels, RTC and charger.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+modprobe mt6359-auxadc
+modprobe rtc-mt6397
+modprobe yunluo-typec
+modprobe yunluo-usb-power
+test -e /sys/class/power_supply/usb/online
+test -L /sys/bus/platform/devices/mt6358-rtc/driver
+test -L /sys/bus/platform/devices/mt6359-auxadc/driver
+test -d /sys/bus/platform/devices/mt6358-gauge
+modprobe mt6358_battery
+test -e /sys/class/power_supply/battery/voltage_now

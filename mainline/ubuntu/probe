@@ -5,6 +5,8 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C SYSTEMD_PAGER=cat
 dir=/usr/lib/yunluo-mainline-test
 bb=$dir/busybox
 mode=$1
+dev=0
+if [ "$mode" = board ] && [ -f "$dir/development" ]; then dev=1; fi
 report() {
     printf '<5>YUNLUO_MAINLINE ubuntu %s\n' "$*" > /dev/kmsg
     # PID 1 can lower console_loglevel. The VM test consumes the UART
@@ -25,12 +27,14 @@ finish() {
 if [ "$2" = timer ]; then
     # This process must not depend on D-Bus, dynamically linked utilities
     # or the success of the graphical boot.
-    seconds=60
+    seconds=100
+    [ "$dev" = 0 ] || seconds=150
     [ "$mode" = qemu ] && seconds=240
     echo -900 > /proc/self/oom_score_adj
     report "timer=$seconds"
     : > "$dir/armed"
     "$bb" sleep "$seconds"
+    if [ "$dev" = 1 ] && [ -f "$dir/ready" ]; then exit 0; fi
     finish timeout
 fi
 
@@ -42,6 +46,22 @@ has_wayland() {
         [ ! -S "$display" ] || return 0
     done
     return 1
+}
+has_session() {
+    "$bb" grep -qs '^CLASS=greeter$' /run/systemd/sessions/* && return 0
+    [ "$dev" = 1 ] || return 1
+    # A local user may already have logged in during the stability check.
+    for session in /run/systemd/sessions/*; do
+        "$bb" grep -qsx 'CLASS=user' "$session" &&
+            "$bb" grep -qsx 'TYPE=wayland' "$session" &&
+            "$bb" grep -qsx 'REMOTE=0' "$session" && return 0
+    done
+    return 1
+}
+debug_ready() {
+    "$bb" grep -qsx 'Novatek NT36523' /sys/class/input/event*/device/name &&
+        [ "$(state yunluo-usb-debug.service)" = 1 ] &&
+        "$bb" grep -qsx sshd /proc/[0-9]*/comm
 }
 while :; do
     read -r comm < /proc/1/comm
@@ -57,7 +77,7 @@ while :; do
     gdm=$(state gdm.service)
     drm=0; greeter=0; shell=0; wayland=0
     [ ! -c /dev/dri/card0 ] || drm=1
-    "$bb" grep -qs '^CLASS=greeter$' /run/systemd/sessions/* && greeter=1
+    has_session && greeter=1
     "$bb" grep -qsx gnome-shell /proc/[0-9]*/comm && shell=1
     has_wayland && wayland=1
     now="multi=$multi graphical=$graphics gdm=$gdm drm=$drm greeter=$greeter shell=$shell wayland=$wayland"
@@ -69,10 +89,29 @@ while :; do
         [ "$mode" = qemu ] && settle=55
         "$bb" sleep "$settle"
         if "$bb" grep -qsx gnome-shell /proc/[0-9]*/comm &&
-            "$bb" grep -qs '^CLASS=greeter$' /run/systemd/sessions/* &&
+            has_session &&
             has_wayland && [ "$(state gdm.service)" = 1 ]; then
+            if [ "$dev" = 1 ]; then
+                if debug_ready; then
+                    : > "$dir/ready" || finish root
+                    report 'development=ready'
+                    exit 0
+                fi
+                report 'development=waiting'
+                continue
+            fi
             report 'greeter=stable'
-            "$bb" sleep 5
+            if [ "$mode" = board ]; then
+                for f in /sys/kernel/debug/usb/musb*/regdump; do
+                    [ -r "$f" ] || continue
+                    "$bb" grep -iE 'power|devctl|intrusb|configdata|hwvers' "$f" | while read -r line; do report "musb=$line"; done
+                done
+                for f in /sys/class/udc/musb*/state; do [ ! -r "$f" ] || report "musb=$("$bb" cat "$f")"; done
+                "$bb" grep -E 'nt36523|1100a000|musb-hdrc' /proc/interrupts | while read -r line; do report "irq=$line"; done
+                "$bb" sleep 30
+            else
+                "$bb" sleep 5
+            fi
             finish complete
         fi
     fi

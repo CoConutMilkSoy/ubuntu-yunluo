@@ -5,6 +5,7 @@
 #include <linux/mfd/syscon.h>
 #include <linux/of.h>
 #include <linux/printk.h>
+#include <linux/reboot.h>
 #include <linux/regmap.h>
 #include <asm/cacheflush.h>
 
@@ -33,10 +34,26 @@ static int __init yunluo_log_store_init(void)
 }
 arch_initcall(yunluo_log_store_init);
 
+static struct regmap *reboot_regmap;
+
+/* An intentional normal reboot of a working development system should
+ * boot it again. Keep the fallback on panic, watchdog and explicit
+ * bootloader resets. Preserve every bit outside the validated mode field.
+ */
+static int yunluo_normal_restart(struct notifier_block *nb, unsigned long action, void *cmd)
+{
+	if (action == SYS_RESTART && (!cmd || !*(char *)cmd || !strcmp(cmd, "normal")))
+		regmap_update_bits(reboot_regmap, 0x24, 0xf, 0);
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block yunluo_restart_nb = {
+	.notifier_call = yunluo_normal_restart,
+};
+
 /*
- * This short-lived image is always restored by the host. Arm the same
- * one-shot NONRST_REG2 field as syscon-reboot-mode before handing over to
- * Ubuntu. A watchdog or panic reset can then return to Fastboot even if it
+ * Arm the same one-shot NONRST_REG2 field as syscon-reboot-mode before probing built-in
+ * peripheral drivers. A watchdog or panic can then return to Fastboot if it
  * bypasses the usual reboot notifiers. No flash or RTC state is touched.
  */
 static int __init yunluo_arm_test_return(void)
@@ -46,7 +63,8 @@ static int __init yunluo_arm_test_return(void)
 	u32 off, mask, value, check;
 	int ret = -EINVAL;
 
-	if (!of_machine_is_compatible("xiaomi,yunluo"))
+	if (!of_machine_is_compatible("xiaomi,yunluo") ||
+	    of_property_read_bool(of_chosen, "xiaomi,persistent-root"))
 		return 0;
 
 	wdt = of_find_compatible_node(NULL, NULL, "mediatek,mt6789-wdt");
@@ -68,6 +86,10 @@ static int __init yunluo_arm_test_return(void)
 		ret = regmap_read(map, off, &check);
 	if (!ret && (check & mask) != value)
 		ret = -EIO;
+	if (!ret) {
+		reboot_regmap = map;
+		ret = register_reboot_notifier(&yunluo_restart_nb);
+	}
 	if (!ret)
 		pr_notice("yunluo: armed Fastboot return for this test\n");
 out:
@@ -77,4 +99,4 @@ out:
 		pr_warn("yunluo: cannot arm test return (%d)\n", ret);
 	return ret;
 }
-late_initcall(yunluo_arm_test_return);
+arch_initcall(yunluo_arm_test_return);

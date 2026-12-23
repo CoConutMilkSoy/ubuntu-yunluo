@@ -1,0 +1,9 @@
+[Unit]
+Description=Redmi Pad magnetic cover backlight
+After=systemd-logind.service yunluo-mainline-platform.service
+ConditionPathExists=/sys/class/backlight/yunluo-panel/bl_power
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B -u /usr/lib/yunluo-mainline-13/lid-backlight.py
+Restart=on-failure
+RestartSec=5

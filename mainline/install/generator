@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# The 5.10 and RAM-only boots continue to use their own unit configuration.
+set -eu
+case " $(cat /proc/cmdline) " in *' yunluo.installed=1 '*) ;; *) exit 0 ;; esac
+[ "$(uname -r)" = 7.4.0-yunluo-mainline-13 ] || exit 0
+grep -aq 'xiaomi,yunluo' /sys/firmware/devicetree/base/compatible || exit 0
+early=$2
+base=/usr/lib/yunluo-mainline-13
+mkdir -p "$early/multi-user.target.wants" "$early/gdm.service.d" \
+    "$early/systemd-modules-load.service.d" "$early/ssh.service.d"
+for unit in yunluo-touch yunluo-gpu yunluo-audio yunluo-camera yunluo-motion \
+    yunluo-backlight yunluo-backlight-module yunluo-console yunluo-radio yunluo-wifi \
+    yunluo-bt yun-otg yun-otg-auto serial-getty@ttyGS0; do
+    ln -s /dev/null "$early/$unit.service"
+done
+# 5.10-specific kernel loaders must not run under the upstream kernel.
+cat >"$early/systemd-modules-load.service.d/yunluo.conf" <<UNIT
+[Service]
+BindReadOnlyPaths=-/dev/null:/etc/modules-load.d/00-yunluo-platform.conf
+BindReadOnlyPaths=-/dev/null:/etc/modules-load.d/yunluo-backlight.conf
+UNIT
+for unit in "$base"/units/*.service; do
+    ln -s "$unit" "$early/${unit##*/}"
+    ln -s "$unit" "$early/multi-user.target.wants/${unit##*/}"
+done
+cat >"$early/gdm.service.d/yunluo.conf" <<UNIT
+[Unit]
+Wants=yunluo-mainline-platform.service yunluo-mainline-audio.service
+After=yunluo-mainline-platform.service yunluo-mainline-audio.service
+[Service]
+EnvironmentFile=-/run/yunluo-graphics
+UNIT
+# Keep Ubuntu's standard socket activation and installed host keys.
+cat >"$early/ssh.service.d/yunluo.conf" <<UNIT
+[Service]
+ExecStart=
+ExecStart=/usr/sbin/sshd -D -o AuthenticationMethods=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o PermitRootLogin=no
+UNIT

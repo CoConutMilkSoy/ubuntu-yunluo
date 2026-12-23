@@ -1,0 +1,10 @@
+[Unit]
+Description=Redmi Pad MT6366 gauge and BQ25890 input status
+Wants=yunluo-mainline-platform.service
+After=yunluo-mainline-platform.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/yunluo-mainline-13/power
+TimeoutStartSec=30
+RemainAfterExit=yes

@@ -1,0 +1,8 @@
+[Unit]
+Description=Redmi Pad MT6631 Bluetooth
+Requires=yunluo-mainline-radio.service
+After=yunluo-mainline-radio.service
+ConditionPathExists=!/etc/yunluo-radio.disabled
+
+[Service]
+ExecStart=/usr/lib/yunluo-mainline-13/bluetooth

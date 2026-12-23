@@ -1,0 +1,10 @@
+[Unit]
+Description=Redmi Pad USB Ethernet
+Requires=sys-kernel-config.mount
+After=sys-kernel-config.mount systemd-udevd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/yunluo-mainline-13/usb
+RemainAfterExit=yes
+TimeoutStartSec=30

@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+modprobe lvts_thermal
+modprobe mediatek-cpufreq-hw
+modprobe yun_guard
+modprobe i2c-mt65xx
+modprobe ktz8866
+modprobe mtk-pmic-wrap
+modprobe mt6397
+modprobe mt6358-regulator
+test -L /sys/bus/platform/devices/mt6358-regulator/driver
+modprobe mt6779-keypad
+modprobe mtk-pmic-keys
+modprobe panfrost
+test -c /dev/dri/renderD128
+test "$(basename "$(readlink -f /sys/class/drm/renderD128/device/driver)")" = panfrost
+printf 'MESA_LOADER_DRIVER_OVERRIDE=mediatek\n' >/run/yunluo-graphics
+# Keep the verified Shell redraw policy while changing the scanout path.
+printf 'CLUTTER_PAINT=disable-clipped-redraws\n' >/run/yunluo-shell

@@ -13,7 +13,10 @@ OUT = HERE.parents[1] / "build/mainline"
 BOARD = OUT / "images/mt6789-xiaomi-yunluo.dtb"
 if os.environ.get("YUNLUO_TEST_PROFILE") == "ubuntu":
     OUT = OUT / "ubuntu"
-    BOARD = OUT / "images/mt6789-xiaomi-yunluo-ubuntu.dtb"
+    folder = "development" if os.environ.get("YUNLUO_DEVELOPMENT") == "1" else "images"
+    BOARD = OUT / folder / "mt6789-xiaomi-yunluo-ubuntu.dtb"
+if os.environ.get("YUNLUO_INSTALLED") == "1":
+    BOARD = OUT / "installed/mt6789-xiaomi-yunluo-installed.dtb"
 FIXTURE = OUT / "lk.dtb"
 
 
@@ -94,14 +97,141 @@ def verify(src, dst):
     print(f"LK handoff: {count} fixed reservations, {total} output regions, memory coverage and flags OK")
 
 
+def touch_panels(src, result):
+    path = "/soc/spi@1100a000/touchscreen@0"
+    require(get(BOARD, path, "status", "s") == "disabled", "touch enabled without panel")
+    require(get(BOARD, path, "touchscreen-size-x", "u") == "1200" and
+            get(BOARD, path, "touchscreen-size-y", "u") == "2000", "wrong touch dimensions")
+    properties = listing(BOARD, path, "-p")
+    require(all("touchscreen-inverted-" + axis in properties for axis in ("x", "y")) and
+            "touchscreen-swapped-x-y" not in properties, "wrong 180 degree touch transform")
+    require(get(BOARD, path, "interrupts") == "8 1", "wrong touch interrupt")
+    for panel, fw in ((b"l83_36_02_0a_cphy_vdo_lcm_drv\0", "01"),
+                      (b"l83_44_02_0b_cphy_vdo_lcm_drv\0", "02"),
+                      (b"l83_44_02_0c_cphy_vdo_lcm_drv\0", "02"),
+                      (b"l83_36_02_0a_cphy_vdo_lcm_drv", None),
+                      (b"l83_36_02_0a_cphy_vdo_lcm_drv-unknown\0", None),
+                      (b"unknown\0", None)):
+        shutil.copyfile(FIXTURE, src)
+        tag = struct.pack("<QIII", 0x52000000, 1, 9000, 0x1c10000) + panel
+        put(src, "/chosen", "atag,videolfb", *(f"{b:x}" for b in tag), fmt="bx")
+        put(src, "/chosen", "atag,videolfb-lcmname", "stale-name", fmt="s")
+        translate(src, result)
+        fb = next(n for n in listing(result, "/chosen", "-l") if n.startswith("framebuffer@"))
+        require(get(result, "/chosen/" + fb, "format", "s") == "a8r8g8b8",
+                "LK overlay requires opaque ARGB output")
+        require("panel" not in listing(result, "/chosen/" + fb, "-p") and
+                get(result, "/chosen/" + fb, "width-mm", "u") == "139" and
+                get(result, "/chosen/" + fb, "height-mm", "u") == "231", "wrong L83 panel mapping")
+        if os.environ.get("YUNLUO_INSTALLED") == "1":
+            for unit in ("panel@14013000", "display-controller@14006000"):
+                require(get(result, "/soc/" + unit, "status", "s") ==
+                        ("okay" if fw else "disabled"), "unsafe display handoff")
+            simple = "/chosen/" + fb
+            disabled = ("status" in listing(result, simple, "-p") and
+                        get(result, simple, "status", "s") == "disabled")
+            require(disabled == bool(fw), "duplicate or missing display ownership")
+        if fw:
+            require(get(result, path, "status", "s") == "okay" and
+                    get(result, path, "firmware-name", "s") ==
+                    f"novatek_nt36523_L83_fw{fw}.bin", "incorrect firmware selected")
+        else:
+            require(get(result, path, "status", "s") == "disabled" and
+                    "firmware-name" not in listing(result, path, "-p"),
+                    "touch enabled for unknown panel")
+    print("LK handoff: L83 panel selection, unknown panel and 180 degree touch transform OK")
+
+
+def radio_regions(src, result):
+    wifi, conn = "/soc/wifi@18000000", "/soc/consys@18002000"
+    dma, emi = "/reserved-memory/wifi@bf000000", "/reserved-memory/conn@7d000000"
+    shutil.copyfile(FIXTURE, src)
+    for node in ("/soc", wifi, dma, emi):
+        subprocess.run(["fdtput", "-c", src, node], check=True)
+    put(src, wifi, "memory-region", "ba")
+    put(src, dma, "phandle", "ba")
+    for node, addr, size, compat in ((dma, "bf000000", "600000", "shared-dma-pool"),
+                                     (emi, "7d000000", "500000", "mediatek,consys_emi_reserved")):
+        put(src, node, "reg", "0", addr, "0", size)
+        put(src, node, "compatible", compat, fmt="s")
+        put(src, node, "no-map")
+    translate(src, result)
+    for node, base in ((wifi, "bf000000"), (conn, "7d000000")):
+        region = "/reserved-memory/reserved@" + base
+        require(get(result, node, "status", "s") == "okay" and
+                get(result, node, "memory-region") == get(result, region, "phandle") and
+                "no-map" in listing(result, region, "-p"), "wrong radio memory mapping")
+    for node, prop in ((dma, "no-map"), (emi, "no-map"), (wifi, "memory-region")):
+        subprocess.run(["fdtput", "-d", src, node, prop], check=True)
+        translate(src, result)
+        require(all(get(result, n, "status", "s") == "disabled" for n in (wifi, conn)),
+                "radio enabled without a valid LK reservation")
+        put(src, node, prop, *(["ba"] if node == wifi else []))
+    print("LK handoff: protected CONSYS and Wi-Fi regions and missing mappings OK")
+
+
+def thermal_cells(src, result):
+    node = "/soc/thermal-sensor@1100b000"
+    require(get(BOARD, node, "#thermal-sensor-cells") == "1", "invalid thermal binding")
+    data = bytes(range(256)) * 3
+    for count in (192, 191, 193):
+        shutil.copyfile(FIXTURE, src)
+        tag = struct.pack("<I", count) + data
+        put(src, "/chosen", "atag,devinfo", *(f"{b:x}" for b in tag), fmt="bx")
+        translate(src, result)
+        require("atag,devinfo" not in listing(result, "/chosen", "-p"), "devinfo leaked")
+        if count == 192:
+            raw = get(result, node, "mediatek,lvts-calibration", "bx")
+            actual = bytes(int(x, 16) for x in raw.split())
+            require(get(result, node, "status", "s") == "okay" and
+                    actual == data[0x1b4:0x1e0] + data[0x2f8:0x300], "wrong LVTS cells")
+        else:
+            require(get(result, node, "status", "s") == "disabled", "bad devinfo accepted")
+    print("LK handoff: LVTS logical calibration cells, bounds and privacy OK")
+
+
 def run():
     subprocess.run(["dtc", "-I", "dts", "-O", "dtb", "-o", FIXTURE, HERE / "lk.dts"], check=True)
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         result = Path(tmp) / "translated.dtb"
         src = Path(tmp) / "test.dtb"
+        if os.environ.get("YUNLUO_TEST_PROFILE") == "ubuntu":
+            touch_panels(src, result)
+            radio_regions(src, result)
+            thermal_cells(src, result)
         verify(FIXTURE, result)
         if live := os.environ.get("LK_DTB"):
             verify(Path(live), result)
+        if os.environ.get("YUNLUO_INSTALLED") == "1":
+            csi = "/soc/camera@1a094000"
+            dip = "/soc/isp@15021000"
+            iommu = get(result, "/soc/iommu@14016000", "phandle", "u")
+            for engine, larb, ports in ((csi, 13, range(6, 9)), (dip, 9, range(15))):
+                ids = get(result, engine, "iommus", "u").split()
+                require(ids[::2] == [iommu] * len(ports) and
+                        list(map(int, ids[1::2])) == [larb * 32 + i for i in ports],
+                        f"wrong DMA ports on {engine}")
+            regs = list(map(int, get(result, csi, "reg", "u").split()))
+            require(regs[4:8] == [0, 0x1a004000, 0, 0x4000], "SENINF overlaps SMI")
+            buses = get(result, "/camera-sensors", "i2c-buses", "u").split()
+            require(buses == [get(result, "/soc/i2c@" + addr, "phandle", "u")
+                              for addr in ("11eb2000", "11eb1000")], "wrong sensor buses")
+            print("LK handoff: camera buses, CSI apertures and ISP DMA ports OK")
+            spi = "/soc/spi@11012000"
+            require(get(result, spi, "interrupts", "u") == "0 193 4" and
+                    get(result, spi + "/accelerometer@0", "compatible", "s")
+                    == "xiaomi,yunluo-bma4xy", "wrong accelerometer SPI mapping")
+            keys = "/soc/pwrap@10026000/pmic/keys"
+            # The PMIC driver assigns interrupts in child order.
+            require(listing(result, keys) == ["power", "home"] and
+                    get(result, keys + "/power", "linux,keycodes", "u") == "116" and
+                    get(result, keys + "/home", "linux,keycodes", "u") == "115",
+                    "wrong PMIC power/volume-up mapping")
+            kpd = "/soc/keypad@10010000"
+            require(get(result, kpd, "linux,keymap", "u") == "114" and
+                    get(result, kpd, "interrupts", "u") == "0 106 1",
+                    "wrong volume-down mapping")
+            print("LK handoff: power and both volume keys OK")
         require(not subprocess.check_output([OUT / "handoff", BOARD, BOARD]), "unexpected match")
         for node, prop, value in (
             ("/chosen", "linux,initrd-end", "58000000"),

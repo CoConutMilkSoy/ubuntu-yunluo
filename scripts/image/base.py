@@ -35,7 +35,7 @@ def validate(root):
     shell = packages['gnome-shell']
     if shell['Architecture'] != 'arm64' or not re.match(r'^(?:\d+:)?50\.',shell['Version']):
         raise SystemExit('Expected GNOME Shell 50 arm64')
-    if packages['gnome-control-center']['Version'] != '1:50.3-0ubuntu0.3+yunluo1':
+    if packages['gnome-control-center']['Version'] not in ('1:50.3-0ubuntu0.3+yunluo1', '1:50.3-0ubuntu0.3+yunluo2'):
         raise SystemExit('Expected patched GNOME Control Center')
     for name in ('usr/bin/gnome-shell','usr/sbin/gdm3','usr/lib/systemd/systemd'):
         f=root/name

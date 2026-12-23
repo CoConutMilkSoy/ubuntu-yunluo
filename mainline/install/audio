@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+test -L /sys/bus/platform/devices/mt6359-auxadc/driver
+test -r /usr/lib/firmware/"$(uname -r)"/sipa.bin
+for module in mt635x-efuse mtk-afe-external snd-soc-mtk-common mtk-sp-spk-amp \
+              snd-soc-mt6789-afe snd-soc-mt6366 snd-soc-sipa mt6789-mt6366; do
+    modprobe "$module"
+done
+# The 5.10 SIPA driver loads the firmware after five seconds.
+sleep 6
+test -r /proc/asound/mt6789mt6366/pcm0p/info
+test -r /proc/asound/mt6789mt6366/pcm9c/info

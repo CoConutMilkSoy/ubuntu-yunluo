@@ -16,13 +16,14 @@ from handoff import BOARD, FIXTURE, HERE, OUT, get, listing, put, require, trans
 QEMU = ["qemu-system-aarch64", "-cpu", "cortex-a76", "-smp", "4", "-m", "2048M",
         "-display", "none", "-monitor", "none", "-serial", "stdio", "-no-reboot",
         "-nic", "none", "-kernel", "Image"]
-BOOT = OUT / "images/yunluo-ubuntu-test.img"
+BOOT = BOARD.parent / ("yunluo-ubuntu-dev.img" if os.environ.get("YUNLUO_DEVELOPMENT") == "1"
+                       else "yunluo-ubuntu-test.img")
 BASE = HERE.parents[1] / "runtime/base/SHA256SUMS"
 DISK = OUT / ("ubuntu-" + BASE.read_text().split()[0] + ".raw")
 
 
-def prepare(tmp):
-    ramdisk = unpack(tmp, BOOT)
+def prepare(tmp, boot=BOOT):
+    ramdisk = unpack(tmp, boot)
     if vendor := os.environ.get("VENDOR_RAMDISK"):
         ramdisk = Path(vendor).read_bytes() + ramdisk
     require(len(ramdisk) < 0x8000000, "combined ramdisk exceeds test reservation")
@@ -45,6 +46,9 @@ def prepare(tmp):
             "mediatek,mt6789-ufshci mediatek,mt8183-ufshci", "UFS host missing")
     require("mediatek,ufs-disable-mcq" in listing(BOARD, "/soc/ufs@11270000", "-p"),
             "legacy UFS doorbell workaround missing")
+    expected_role = "otg" if os.environ.get("YUNLUO_INSTALLED") == "1" else "peripheral"
+    require(get(BOARD, "/soc/usb@11200000", "dr_mode", "s") == expected_role,
+            "unexpected USB role")
     args = get(BOARD, "/chosen", "bootargs", "s").replace("console=tty0", "console=ttyAMA0")
     return (args.replace("loglevel=6", "loglevel=7") +
             " yunluo.test=qemu systemd.journald.forward_to_kmsg=yes")
@@ -122,6 +126,7 @@ def main():
                         f"write -q -s recovery.sb {(1 << 20) + 1024} 1024", bad],
                        cwd=tmp, check=True)
         run(tmp, args, bad, "qcow2", "ubuntu", [
+            b"YUNLUO_MAINLINE ubuntu build=" + (BOARD.parent / "build-id").read_bytes().strip(),
             b"YUNLUO_MAINLINE ubuntu disk=userdata sectors=10485760 ro=1",
             b"YUNLUO_MAINLINE ubuntu journal=ram-snapshot origin_ro=1 origin_recovery=1 snapshot_recovery=0",
             b"YUNLUO_MAINLINE ubuntu lower=ext4 ro=1 noload=1 upper=tmpfs root=overlay",

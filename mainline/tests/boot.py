@@ -27,7 +27,7 @@ def unpack(tmp, boot=BOOT):
     start = 4096 + (klen + 4095) // 4096 * 4096
     require(len(data) == start + (rlen + 4095) // 4096 * 4096 <= 64 << 20, "invalid image size")
     image = gzip.decompress(data[4096:4096 + klen])
-    raw = gzip.decompress((OUT / "images/Image.gz").read_bytes())
+    raw = gzip.decompress((BOARD.parent / "Image.gz").read_bytes())
     require(image == raw.ljust(45 << 20, b"\0"), "LK payload does not match the compiled Image")
     require(raw[56:60] == b"ARMd" and BOARD.read_bytes() in raw, "missing arm64 Image or board DTB")
     require(data[start:start + 4] == bytes.fromhex("02214c18"), "not legacy LZ4")

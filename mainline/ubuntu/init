@@ -1,7 +1,7 @@
 #!/yunluo/sh
 # SPDX-License-Identifier: GPL-3.0-only
-# This is an opt-in Ubuntu bring-up image. Never repair, install or fall
-# back to a shell on any disk. The root and all system changes are ephemeral.
+# Shared hardware discovery. Only the explicit installed image carries
+# /yunluo/installed. All other profiles keep the system volume read-only.
 bb=/yunluo/busybox
 "$bb" mount -t devtmpfs devtmpfs /dev || exit 1
 "$bb" mount -t proc proc /proc || exit 1
@@ -45,10 +45,22 @@ elif ! grep -aq 'xiaomi,yunluo' "$compat"; then
     fail platform
 fi
 report "ubuntu start=$mode"
+read -r build_id < /yunluo/build-id || fail identity
+report "ubuntu build=$build_id"
 if [ "$mode" = board ]; then
     wdt=/sys/class/watchdog/watchdog0
     [ -r "$wdt/timeout" ] && read -r timeout < "$wdt/timeout" || fail watchdog
     report "ubuntu watchdog=mtk timeout=$timeout"
+    # Load only the matching 7.4 module. Its SRAM firmware lives in this
+    # initramfs, independent of the downstream drivers on the installed disk.
+    report 'ubuntu touch=loading'
+    usleep 200000
+    if insmod /yunluo/novatek-nt36523.ko &&
+            grep -qsx 'Novatek NT36523' /sys/class/input/event*/device/name; then
+        report 'ubuntu touch=ready'
+    else
+        report 'ubuntu touch=unavailable'
+    fi
 fi
 # A named GPT partition on the expected bus is mandatory. Do not guess a
 # Linux disk letter, accept duplicate names, or probe unrelated filesystems.
@@ -77,6 +89,9 @@ if [ -z "$rootdev" ]; then
     else
         fail userdata
     fi
+fi
+if [ -x /yunluo/installed ]; then
+    exec /yunluo/sh /yunluo/installed "$rootdev" "$mode" "$release" "$build_id"
 fi
 # Set the disks and their individual partitions read-only before userspace
 # starts, independent of ext4's read-only mount. No swap or host automount.
@@ -142,10 +157,11 @@ umount -l /lower && umount -l /ram || fail detach
 
 units=/newroot/etc/systemd/system
 probe=/usr/lib/yunluo-mainline-test
-mkdir -p "/newroot$probe" "$units/gdm.service.d" /newroot/etc/gdm3 || fail setup
+mkdir "/newroot$probe" || fail setup
+mkdir -p "$units/gdm.service.d" /newroot/etc/gdm3 || fail setup
 cp /yunluo/busybox /yunluo/reboot-bootloader /yunluo/probe "/newroot$probe/" || fail setup
-# Suppress the downstream 5.10 module loaders, tablet daemons, remote
-# login, unattended upgrades and potentially persistent guest actions.
+# Suppress the downstream 5.10 module loaders, tablet daemons, installed
+# SSH listeners, unattended upgrades and potentially persistent guest actions.
 for unit in "$units"/yunluo-*.service "$units"/yun-otg*.service \
         "$units"/*target.wants/yunluo-*.service "$units"/*target.wants/lxc*.service \
         "$units"/*target.wants/snapd*.service "$units"/*target.wants/cloud-*.service \
@@ -163,8 +179,36 @@ rm -f /newroot/etc/fstab /newroot/etc/gdm3/custom.conf "$units/gdm.service.d/yun
 printf '[daemon]\nAutomaticLoginEnable=false\nTimedLoginEnable=false\n' > /newroot/etc/gdm3/custom.conf || fail setup
 printf '[Service]\nEnvironment=LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe\n' \
     > "$units/gdm.service.d/99-mainline.conf" || fail setup
+if [ "$mode" = board ]; then
+    cp /yunluo/usb-debug /yunluo/mediatek.ko /yunluo/build-id "/newroot$probe/" || fail setup
+    if [ -f /yunluo/development ]; then
+        : > "/newroot$probe/development" || fail setup
+        /yunluo/install-radio || fail radio-setup
+        report 'ubuntu development=testing'
+    fi
+    mkdir -p "$units/multi-user.target.wants" /newroot/etc/NetworkManager/conf.d || fail setup
+    printf '[device-yunluo-debug]\nmatch-device=mac:02:67:89:00:00:02\nmanaged=0\n' \
+        > /newroot/etc/NetworkManager/conf.d/99-yunluo-debug.conf || fail setup
+    cat > "$units/yunluo-usb-debug.service" <<EOF || fail setup
+[Unit]
+Description=Yunluo wired development connection
+Requires=sys-kernel-config.mount
+After=sys-kernel-config.mount systemd-user-sessions.service
+[Service]
+RuntimeDirectory=sshd
+ExecStart=$probe/usb-debug
+StandardError=kmsg
+EOF
+    ln -s ../yunluo-usb-debug.service "$units/multi-user.target.wants/" || fail setup
+fi
 # Use a separate PID outside the systemd job graph to guarantee a bounded
 # test even if systemd cannot reach sysinit.target. No interactive console.
+# BusyBox switch_root requires a regular /init on the old root. LK
+# normally supplies one in vendor_boot. Standalone boots have only rdinit.
+if [ ! -e /init ] && [ ! -L /init ]; then
+    ln /yunluo/init /init || fail init-link
+fi
+[ -f /init ] || fail init-type
 report 'ubuntu switching=systemd'
 mount -o bind /dev /newroot/dev || fail move
 mount -o move /sys /newroot/sys && mount -o move /proc /newroot/proc || fail move

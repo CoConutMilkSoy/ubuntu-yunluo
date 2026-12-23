@@ -1,0 +1,54 @@
+#!/yunluo/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Enter an already provisioned Ubuntu system. Never install files on boot.
+bb=/yunluo/busybox
+export PATH=/yunluo/bin
+rootdev=$1
+mode=$2
+release=$3
+build_id=$4
+report() { printf '<5>YUNLUO_MAINLINE installed %s\n' "$*" >/dev/kmsg; }
+fail() {
+    report "failed=$1"
+    sync
+    if [ "$mode" = qemu ]; then
+        poweroff -f
+    else
+        /yunluo/reboot-bootloader || reboot -f
+    fi
+    exit 1
+}
+case " $(cat /proc/cmdline) " in *' yunluo.installed=1 '*) ;; *) fail profile ;; esac
+[ "$(blockdev --getro "$rootdev")" = 0 ] || fail readonly
+set -- $(od -An -tu2 -j 1080 -N 4 "$rootdev")
+[ "$#" = 2 ] && [ "$1" = 61267 ] || fail ext4
+[ "$2" = 1 ] || fail unclean
+mkdir -p /newroot || fail mkdir
+# Identify the volume before allowing journal replay. Never use noload for rw.
+mount -t ext4 -o ro,noload,noatime "$rootdev" /newroot || fail identify
+check_root() {
+    [ -f /newroot/etc/yunluo-installed ] &&
+        grep -qx ID=ubuntu /newroot/etc/os-release &&
+        [ -x /newroot/usr/lib/systemd/systemd ] &&
+        [ -s "/newroot/usr/lib/modules/$release/modules.dep" ] &&
+        [ -x /newroot/usr/lib/systemd/system-generators/yunluo-mainline-13 ] &&
+        [ "$(cat /newroot/usr/lib/yunluo-mainline-13/build-id)" = "$build_id" ]
+}
+check_root || fail identity
+umount /newroot || fail detach
+mount -t ext4 -o rw,noatime,errors=remount-ro "$rootdev" /newroot || fail mount
+check_root || fail post-replay
+grep -qs "^$rootdev /newroot ext4 rw," /proc/mounts || fail readonly
+report "root=ext4 rw=1 build=$build_id"
+[ -e /init ] || ln /yunluo/init /init || fail init-link
+[ -f /init ] || fail init-type
+mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /newroot/run || fail run
+mkdir -p /newroot/run/modprobe.d /newroot/run/NetworkManager/conf.d || fail config
+# Probe these devices in platform order, not concurrently from modalias uevents.
+cp /newroot/usr/lib/yunluo-mainline-13/ordered.conf /newroot/run/modprobe.d/00-yunluo-mainline.conf || fail config
+printf '[device-yunluo-debug]\nmatch-device=mac:02:67:89:00:00:02\nmanaged=0\n' \
+    >/newroot/run/NetworkManager/conf.d/99-yunluo-debug.conf || fail config
+mount -o move /dev /newroot/dev && mount -o move /sys /newroot/sys &&
+    mount -o move /proc /newroot/proc || fail move
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+exec "$bb" switch_root /newroot /usr/lib/systemd/systemd

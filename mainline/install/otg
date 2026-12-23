@@ -1,0 +1,105 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Yunluo 5.10 accessory detection, using the mainline WUSB and USB role interfaces."""
+from pathlib import Path
+import signal
+import time
+
+GADGET = Path("/sys/kernel/config/usb_gadget/yunluo/UDC")
+DISABLED = Path("/etc/yunluo-otg.disabled")
+
+
+def one(pattern):
+    (p,) = Path("/sys").glob(pattern)
+    return p
+
+
+def stop(*_):
+    raise SystemExit
+
+
+class Port:
+    def __init__(self):
+        self.cc = one("bus/i2c/devices/*-0060/port")
+        self.power = one("bus/i2c/devices/*-006a/host_power")
+        self.idle = self.power.with_name("port_idle")
+        self.role = one("class/usb_role/*/role")
+        self.udc = one("class/udc/musb-hdrc*").name
+
+    def pulse(self):
+        return self.cc.read_text().strip() == "24 00 72"
+
+    def safe(self):
+        return not DISABLED.exists() and self.idle.read_text().strip() == "1"
+
+    def accessory(self):
+        # Four separate 0x72 pulses at the board's ~85 ms DRP period.
+        if not self.pulse() or not self.safe():
+            return False
+        deadline = time.monotonic() + 0.85
+        for _ in range(3):
+            time.sleep(0.05)
+            while time.monotonic() < deadline:
+                if self.pulse():
+                    break
+                time.sleep(0.001)
+            else:
+                return False
+            if not self.safe():
+                return False
+        return True
+
+    def restore(self):
+        self.power.write_text("off\n")
+        if self.role.read_text().strip() != "device":
+            GADGET.write_text("\n")
+            # Cycle the PHY before re-binding ECM. A direct HOST -> DEVICE
+            # transition leaves the cable unenumerated on this controller.
+            self.role.write_text("none\n")
+            time.sleep(0.5)
+            self.role.write_text("device\n")
+            time.sleep(0.5)
+        if not GADGET.read_text().strip():
+            GADGET.write_text(self.udc + "\n")
+
+    def host(self):
+        time.sleep(0.08)
+        if not self.safe():
+            return
+        print("Accessory confirmed", flush=True)
+        try:
+            self.role.write_text("host\n")
+            if not self.safe():
+                return
+            self.power.write_text("on\n")
+            time.sleep(0.1)
+            if self.power.read_text().strip() == "1 0":
+                self.role.write_text("host\n")
+            print("Host VBUS enabled", flush=True)
+            connected = False
+            while True:
+                source, attached = self.power.read_text().split()
+                if source != "1":
+                    return connected
+                connected |= attached == "1"
+                time.sleep(0.15)
+        finally:
+            self.restore()
+            print("VBUS off, device mode restored", flush=True)
+
+
+def main():
+    signal.signal(signal.SIGTERM, stop)
+    port = Port()
+    port.restore()
+    while True:
+        if not port.safe():
+            time.sleep(0.25)
+            continue
+        if port.accessory():
+            time.sleep(2 if port.host() else 30)
+        time.sleep(0.0075)
+
+
+if __name__ == "__main__":
+    main()

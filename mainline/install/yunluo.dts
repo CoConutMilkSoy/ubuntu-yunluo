@@ -1,0 +1,2 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+#include "../boot/dts/mediatek/mt6789-xiaomi-yunluo-installed.dts"

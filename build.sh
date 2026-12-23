@@ -4,8 +4,8 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")"
 umask 022
 case "${1:-}" in
-    prepare|dtbs|kernel|boot|test|all|ubuntu|ubuntu-test) ;;
-    *) echo "Usage: ./build.sh prepare|dtbs|kernel|boot|test|all|ubuntu|ubuntu-test" >&2; exit 2 ;;
+    prepare|dtbs|kernel|boot|test|all|ubuntu|ubuntu-test|ubuntu-dev|ubuntu-install) ;;
+    *) echo "Usage: ./build.sh prepare|dtbs|kernel|boot|test|all|ubuntu|ubuntu-test|ubuntu-dev|ubuntu-install" >&2; exit 2 ;;
 esac
 [[ $# == 1 ]] || exit 2
 jobs=${JOBS:-3}
@@ -17,9 +17,10 @@ mkdir -p "$out"
 exec 9>"$out/.build.lock"
 flock -n 9 || { echo 'Mainline build already running' >&2; exit 1; }
 profile=()
+pack_options=()
 config="$PWD/mainline/yunluo_defconfig"
-unset YUNLUO_TEST_PROFILE
-if [[ $1 == ubuntu || $1 == ubuntu-test ]]; then
+unset YUNLUO_TEST_PROFILE YUNLUO_DEVELOPMENT YUNLUO_INSTALLED
+if [[ $1 == ubuntu || $1 == ubuntu-test || $1 == ubuntu-dev || $1 == ubuntu-install ]]; then
     profile=(--ubuntu)
     export YUNLUO_TEST_PROFILE=ubuntu
     out="$out/ubuntu"
@@ -27,13 +28,29 @@ if [[ $1 == ubuntu || $1 == ubuntu-test ]]; then
     dtb=mt6789-xiaomi-yunluo-ubuntu.dtb
     # simpledrm replaces simplefb, Ubuntu needs block and network support.
     sed -e '/^# CONFIG_BLOCK is not set$/d' -e '/^# CONFIG_NET is not set$/d' \
+        -e '/^# CONFIG_MODULES is not set$/d' \
         -e '/^# CONFIG_WATCHDOG is not set$/d' \
         -e '/^CONFIG_FB_SIMPLE=y$/d' "$config" > "$out/merged.config"
     cat mainline/ubuntu/system.config >> "$out/merged.config"
     config="$out/merged.config"
+    if [[ $1 == ubuntu-install ]]; then
+        export YUNLUO_INSTALLED=1
+        profile+=(--installed)
+        dtb=mt6789-xiaomi-yunluo-installed.dtb
+        sed -i -e '/^# CONFIG_SWAP is not set$/d' -e '/^CONFIG_USB_MUSB_GADGET=y$/d' \
+            -e 's/^CONFIG_LOCALVERSION="-yunluo-mainline"$/CONFIG_LOCALVERSION="-yunluo-mainline-13"/' "$config"
+        cat mainline/install/system.config >> "$config"
+    fi
 fi
 obj="$out/linux"
 images="$out/images"
+if [[ $1 == ubuntu-install ]]; then
+    images="$out/installed"
+elif [[ $1 == ubuntu-dev ]]; then
+    export YUNLUO_DEVELOPMENT=1
+    images="$out/development"
+    pack_options=(--development)
+fi
 mkdir -p "$obj" "$images"
 
 export ARCH=arm64 LOCALVERSION= KBUILD_BUILD_USER=yunluo KBUILD_BUILD_HOST=mainline
@@ -57,7 +74,9 @@ cp "$obj/arch/arm64/boot/dts/mediatek/$dtb" "$images/$dtb"
 if [[ $1 == dtbs ]]; then exit 0; fi
 "${kmake[@]}" Image.gz
 release=$(cat "$obj/include/config/kernel.release")
-[[ $release == 7.4.0-yunluo-mainline ]] || { echo "Unexpected release $release" >&2; exit 1; }
+expected=7.4.0-yunluo-mainline
+if [[ $1 == ubuntu-install ]]; then expected+=-13; fi
+[[ $release == "$expected" ]] || { echo "Unexpected release $release" >&2; exit 1; }
 cmp "$obj/arch/arm64/kernel/yunluo.dtb" "$images/$dtb"
 gzip -t "$obj/arch/arm64/boot/Image.gz"
 cp "$obj/arch/arm64/boot/Image.gz" "$images/"
@@ -67,13 +86,30 @@ if [[ $1 == kernel ]]; then exit 0; fi
     -I"$obj/arch/arm64/include/generated/uapi" -I"$src/arch/arm64/include/uapi" \
     -I"$src/include/uapi" -o "$out/reboot-bootloader" mainline/reboot-bootloader.S
 if [[ ${YUNLUO_TEST_PROFILE:-} == ubuntu ]]; then
+    "${kmake[@]}" modules
     "${kmake[@]}" headers
     "${CROSS_COMPILE}gcc" -Os -s -static -nostdlib -fno-stack-protector \
         -fno-asynchronous-unwind-tables -Wl,--build-id=none -Wall -Wextra -Werror \
         -isystem "$src/tools/include/nolibc" -isystem "$obj/usr/include" \
         -o "$out/ram-snapshot" mainline/ubuntu/ram-snapshot.c -lgcc
 fi
-python3 mainline/pack.py "${profile[@]}"
+if [[ $1 == ubuntu-dev || $1 == ubuntu-install ]]; then
+    guard="$out/guard"
+    mkdir -p "$guard"
+    cp drivers/yun_guard/{Makefile,yun_guard.c,policy.h} "$guard/"
+    "${kmake[@]}" M="$guard" KCFLAGS=-DYUNLUO_LVTS modules
+    JOBS="$jobs" mainline/wifi/build.sh
+    if [[ $1 == ubuntu-install ]]; then
+        JOBS="$jobs" mainline/power/build.sh
+        JOBS="$jobs" mainline/audio/build.sh
+        motion="$out/motion"
+        mkdir -p "$motion"
+        cp mainline/motion/{Makefile,yunluo-bma4xy.c} "$motion/"
+        "${kmake[@]}" M="$motion" modules
+        mainline/camera/build.sh
+    fi
+fi
+python3 mainline/pack.py "${profile[@]}" "${pack_options[@]}"
 if [[ $1 == boot ]]; then exit 0; fi
 (cd "$images" && sha256sum -c SHA256SUMS)
 if [[ $1 == ubuntu ]]; then exit 0; fi
@@ -84,9 +120,15 @@ cc -std=gnu11 -Wall -Wextra -Werror -I"$lib" -o "$out/handoff" \
     -l:libfdt.so.1
 python3 mainline/tests/handoff.py
 python3 mainline/tests/logstore.py
-if [[ $1 == ubuntu-test ]]; then
+if [[ $1 == ubuntu-test || $1 == ubuntu-dev || $1 == ubuntu-install ]]; then
+    cc -std=gnu11 -O2 -Wall -Wextra -Werror -o "$out/test-nt36523" mainline/tests/nt36523.c
+    "$out/test-nt36523" runtime/firmware/novatek_nt36523_L83_fw0{1,2}.bin
     mainline/ubuntu/qemu-disk.sh
-    python3 mainline/tests/ubuntu.py
+    if [[ $1 == ubuntu-install ]]; then
+        python3 mainline/tests/installed.py
+    else
+        python3 mainline/tests/ubuntu.py
+    fi
 else
     python3 mainline/tests/boot.py
 fi

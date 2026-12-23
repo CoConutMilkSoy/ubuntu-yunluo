@@ -92,7 +92,6 @@ a1189141109b442a85d9dbbd695d10ce0a817fa530bab2b9dd0fc45cbebba09f  packages/glib-
 f6db77466cad08fb064ef945f3387518486dab8bc18b75d2e7f22c1f75020f95  packages/glycin-thumbnailers_2.1.5+ds-0ubuntu0.2_arm64.deb
 baf5ee3e5e5ba2080d565c57b1a049fc5226c4eaf70c779cad58b8ba30cd25e8  packages/gnome-bluetooth-3-common_47.1-5_all.deb
 c7e36c6ff69324b78c7d1196e15015f5b7932ea14b5b24b56cc13e93a8277aa8  packages/gnome-control-center-data_1%3a50.3-0ubuntu0.3_all.deb
-cccc6889ee649dbae34ae54046f02efd9aafeb2c27795e1b9d60d202468a07f3  packages/gnome-control-center_50.3-0ubuntu0.3+yunluo1_arm64.deb
 50bdc946d47908d38f3e96d979eb0e2e53a31873fce124b7c8ee93725b6dad47  packages/gnome-desktop3-data_44.5-1ubuntu1_all.deb
 e264622d2b560abfee8fe5a4c3639780063779daa105f47a209bca3c7f96a6a5  packages/gnome-keyring_50.0-1_arm64.deb
 6cae57826088ed4a31f3540ab3f3604289c27fac3936fe2ec604c1175f7a75a8  packages/gnome-online-accounts_3.58.0-1_arm64.deb
@@ -575,3 +574,4 @@ d0269daa895d85a72948995497a0848ab3bd6138df59b52c21a814ccf4c7b0a6  packages/yaru-
 5a6d6f1020909af656573b932682bc1a0f923bd3b61924cdb9e1cdec67d02e7b  ubuntu/SHA256SUMS.gpg
 1238d0e14275a55129cc66c4febc4f4b1a1d05527216da736f9ea6c6e334e406  ubuntu/desktop.list
 69883e323e0bac20c0eddf9070f0f4d2de188c45b071cb9be5d1c5f0971b4798  ubuntu/ubuntu-26.04-minimal-cloudimg-arm64-root.tar.xz
+9939915633253ffc128b3549fc41562cfb8bde09a21bbcde4ebc52c51c29c5de  packages/gnome-control-center_50.3-0ubuntu0.3+yunluo2_arm64.deb

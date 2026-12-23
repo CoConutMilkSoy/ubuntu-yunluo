@@ -1,0 +1,10 @@
+[Unit]
+Description=Redmi Pad thermal protection, CPU, backlight and Panfrost
+After=systemd-udevd.service
+Before=gdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/yunluo-mainline-13/platform
+RemainAfterExit=yes
+TimeoutStartSec=45

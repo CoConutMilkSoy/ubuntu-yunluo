@@ -1,0 +1,11 @@
+[Unit]
+Description=Redmi Pad MT6789 Wi-Fi and WMT
+Wants=yunluo-mainline-platform.service
+After=yunluo-mainline-platform.service NetworkManager.service
+ConditionPathExists=!/etc/yunluo-radio.disabled
+
+[Service]
+RuntimeDirectory=yun-radio
+ExecStart=/usr/lib/yunluo-mainline-13/radio
+ExecStartPost=/usr/lib/yunluo-mainline-13/wifi-up
+TimeoutStartSec=90
