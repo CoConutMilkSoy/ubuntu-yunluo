@@ -1,0 +1,622 @@
+--- a/mt6358-gauge.c
++++ b/mt6358-gauge.c
+@@ -2566,5 +2566,6 @@
+ 	bm_err("[%s]_hw_ocv_chgin=%d, ret=%d\n", __func__, val.intval, ret);
+ 
+-	return val.intval;
++	power_supply_put(chg_psy);
++	return ret ? ret : val.intval;
+ }
+ 
+@@ -2926,4 +2927,19 @@
+ }
+ 
++/* Linux IIO exposes ADC codes. The downstream gauge takes millivolts.
++ * Match mt6358_auxadc_channels and the L83 5.10 resistor dividers. */
++static int l83_adc_mv(struct iio_channel *chan, int *mv, bool battery)
++{
++	int raw, ret = iio_read_channel_raw(chan, &raw);
++
++	if (ret < 0)
++		return ret;
++	if (battery)
++		*mv = ((raw & 0x7fff) * 5400) >> 15;
++	else
++		*mv = ((raw & 0xfff) * 3600) >> 12;
++	return 0;
++}
++
+ static int bat_vol_get(struct mtk_gauge *gauge,
+ 	struct mtk_gauge_sysfs_field_info *attr, int *val)
+@@ -2932,5 +2948,5 @@
+ 
+ 	if (!IS_ERR(gauge->chan_bat_voltage)) {
+-		ret = iio_read_channel_processed(gauge->chan_bat_voltage, val);
++		ret = l83_adc_mv(gauge->chan_bat_voltage, val, true);
+ 		if (ret < 0)
+ 			bm_err("[%s]read fail,ret=%d\n", __func__, ret);
+@@ -2949,5 +2965,5 @@
+ 
+ 	if (!IS_ERR(gauge->chan_bat_temp)) {
+-		ret = iio_read_channel_processed(gauge->chan_bat_temp, val);
++		ret = l83_adc_mv(gauge->chan_bat_temp, val, false);
+ 		if (ret < 0)
+ 			bm_err("[%s]read fail,ret=%d\n", __func__, ret);
+@@ -2966,5 +2982,5 @@
+ 
+ 	if (!IS_ERR(gauge->chan_bif)) {
+-		ret = iio_read_channel_processed(gauge->chan_bif, val);
++		ret = l83_adc_mv(gauge->chan_bif, val, false);
+ 		if (ret < 0)
+ 			bm_err("[%s]read fail,ret=%d\n", __func__, ret);
+@@ -2983,6 +2999,5 @@
+ 
+ 	if (!IS_ERR(gauge->chan_ptim_bat_voltage)) {
+-		ret = iio_read_channel_processed(
+-			gauge->chan_ptim_bat_voltage, val);
++		ret = l83_adc_mv(gauge->chan_ptim_bat_voltage, val, true);
+ 		if (ret < 0)
+ 			bm_err("[%s]read fail,ret=%d\n", __func__, ret);
+@@ -3946,5 +3961,5 @@
+ 
+ 	bat_cali_major = MAJOR(bat_cali_devno);
+-	bat_cali_class = class_create(THIS_MODULE, BAT_CALI_DEVNAME);
++	bat_cali_class = class_create(BAT_CALI_DEVNAME);
+ 	class_dev = (struct class_device *)device_create(bat_cali_class,
+ 		NULL,
+@@ -3985,5 +4000,5 @@
+ {
+ 	struct mtk_gauge *gauge;
+-	int ret;
++	int ret, i, mv;
+ 	struct iio_channel *chan_bat_temp;
+ 
+@@ -4007,4 +4022,5 @@
+ 	gauge->pdev = pdev;
+ 	mutex_init(&gauge->ops_lock);
++	mutex_init(&gauge->fg_mutex);
+ 
+ 	gauge->irq_no[COULOMB_H_IRQ] =
+@@ -4066,4 +4082,17 @@
+ 	}
+ 
++	for (i = 0; i < GAUGE_IRQ_MAX; i++)
++		if (gauge->irq_no[i] <= 0)
++			return -EINVAL;
++	if (IS_ERR(gauge->chan_bat_voltage) || IS_ERR(gauge->chan_bif) ||
++	    IS_ERR(gauge->chan_ptim_bat_voltage))
++		return -EPROBE_DEFER;
++	ret = l83_adc_mv(gauge->chan_bat_voltage, &mv, true);
++	if (ret || mv < 2500 || mv > 4600)
++		return dev_err_probe(&pdev->dev, ret ?: -ERANGE, "VBAT unavailable\n");
++	ret = l83_adc_mv(gauge->chan_bat_temp, &mv, false);
++	if (ret || mv < 50 || mv > 2750)
++		return dev_err_probe(&pdev->dev, ret ?: -ERANGE, "NTC unavailable\n");
++
+ 	gauge->hw_status.car_tune_value = 1000;
+ 	gauge->hw_status.r_fg_value = 50;
+@@ -4082,9 +4111,11 @@
+ 	gauge->psy = power_supply_register(&pdev->dev, &gauge->psy_desc,
+ 			&gauge->psy_cfg);
++	if (IS_ERR(gauge->psy))
++		return PTR_ERR(gauge->psy);
+ 	mt6358_sysfs_create_group(gauge);
+ 	initial_set(gauge, 0, 0);
+-	bat_create_netlink(pdev);
++	/* The in-kernel fuel gauge has no Android daemon. */
+ 	battery_init(pdev);
+-	adc_cali_cdev_init(pdev);
++
+ 
+ 	bm_err("%s: done\n", __func__);
+@@ -4098,5 +4129,5 @@
+ };
+ 
+-static int mt6358_gauge_remove(struct platform_device *pdev)
++static void mt6358_gauge_remove(struct platform_device *pdev)
+ {
+ 	struct mtk_gauge *gauge = platform_get_drvdata(pdev);
+@@ -4104,5 +4135,4 @@
+ 	if (gauge)
+ 		devm_kfree(&pdev->dev, gauge);
+-	return 0;
+ }
+ 
+@@ -4117,4 +4147,5 @@
+ 	.driver = {
+ 		.name = "mt6358_gauge",
++		.suppress_bind_attrs = true,
+ 		.of_match_table = mt6358_gauge_of_match,
+ 		},
+@@ -4127,11 +4158,6 @@
+ module_init(mt6358_gauge_init);
+ 
+-static void __exit mt6358_gauge_exit(void)
+-{
+-	platform_driver_unregister(&mt6358_gauge_driver);
+-}
+-module_exit(mt6358_gauge_exit);
+-
+-MODULE_AUTHOR("wy.chuang <wy.chuang@mediatek.com>");
+-MODULE_DESCRIPTION("MTK Gauge Device Driver");
++/* Like the 5.10 board driver, live gauge threads stay until reboot. */
+ MODULE_LICENSE("GPL");
++MODULE_DESCRIPTION("MT6366 battery gauge and MediaTek fuel gauge algorithm for L83");
++MODULE_IMPORT_NS("IIO_CONSUMER");
+--- a/mtk_battery.c
++++ b/mtk_battery.c
+@@ -31,6 +31,6 @@
+ #include "mtk_battery.h"
+ #include "mtk_battery_table.h"
+-#include "bat_id_adc.h"
+-#include "mtk_charger.h"
++
++
+ 
+ struct tag_bootmode {
+@@ -77,36 +77,27 @@
+ }
+ 
+-void enable_gauge_irq(struct mtk_gauge *gauge,
+-	enum gauge_irq irq)
+-{
+-	struct irq_desc *desc;
+-
+-	if (irq >= GAUGE_IRQ_MAX)
++void enable_gauge_irq(struct mtk_gauge *gauge, enum gauge_irq irq)
++{
++	struct irq_data *data;
++
++	if ((unsigned int)irq >= GAUGE_IRQ_MAX || gauge->irq_no[irq] <= 0)
+ 		return;
+-
+-	desc = irq_to_desc(gauge->irq_no[irq]);
+-	bm_debug("%s irq_no:%d:%d depth:%d\n",
+-		__func__, irq, gauge->irq_no[irq],
+-		desc->depth);
+-	if (desc->depth == 1)
++	if (!irq_has_action(gauge->irq_no[irq]))
++		return;
++	data = irq_get_irq_data(gauge->irq_no[irq]);
++	if (data && irqd_irq_disabled(data))
+ 		enable_irq(gauge->irq_no[irq]);
+ }
+ 
+-void disable_gauge_irq(struct mtk_gauge *gauge,
+-	enum gauge_irq irq)
+-{
+-	struct irq_desc *desc;
+-
+-	if (irq >= GAUGE_IRQ_MAX)
++void disable_gauge_irq(struct mtk_gauge *gauge, enum gauge_irq irq)
++{
++	struct irq_data *data;
++
++	if ((unsigned int)irq >= GAUGE_IRQ_MAX || gauge->irq_no[irq] <= 0)
+ 		return;
+-
+-	if (gauge->irq_no[irq] == 0)
++	if (!irq_has_action(gauge->irq_no[irq]))
+ 		return;
+-
+-	desc = irq_to_desc(gauge->irq_no[irq]);
+-	bm_debug("%s irq_no:%d:%d depth:%d\n",
+-		__func__, irq, gauge->irq_no[irq],
+-		desc->depth);
+-	if (desc->depth == 0)
++	data = irq_get_irq_data(gauge->irq_no[irq]);
++	if (data && !irqd_irq_disabled(data))
+ 		disable_irq_nosync(gauge->irq_no[irq]);
+ }
+@@ -124,4 +115,5 @@
+ 
+ 	gauge = (struct mtk_gauge *)power_supply_get_drvdata(psy);
++	power_supply_put(psy);
+ 	if (gauge == NULL) {
+ 		bm_err("[%s]mtk_gauge is not rdy\n", __func__);
+@@ -142,4 +134,5 @@
+ 			return BMLOG_DEBUG_LEVEL;
+ 		gauge = (struct mtk_gauge *)power_supply_get_drvdata(psy);
++		power_supply_put(psy);
+ 		if (gauge == NULL || gauge->gm == NULL)
+ 			return BMLOG_DEBUG_LEVEL;
+@@ -392,4 +385,5 @@
+ 
+ 	gm = (struct mtk_battery *)power_supply_get_drvdata(psy);
++	power_supply_put(psy);
+ 	if (bms_sysfs_field_tbl[bp].prop == bp)
+ 		bms_sysfs_field_tbl[bp].get(gm,
+@@ -414,4 +408,5 @@
+ 
+ 	gm = (struct mtk_battery *)power_supply_get_drvdata(psy);
++	power_supply_put(psy);
+ 
+ 	if (bms_sysfs_field_tbl[bp].prop == bp)
+@@ -733,5 +728,5 @@
+ 		bs_data = &gm->bs_data;
+ 		if (IS_ERR_OR_NULL(bs_data->chg_psy)) {
+-			bs_data->chg_psy = devm_power_supply_get_by_phandle(
++			bs_data->chg_psy = devm_power_supply_get_by_reference(
+ 				&gm->gauge->pdev->dev, "charger");
+ 			bm_err("%s retry to get chg_psy\n", __func__);
+@@ -844,6 +839,6 @@
+ 	struct mtk_battery *gm;
+ 	struct battery_data *bs_data;
+-	union power_supply_propval online, status, vbat0;
+-	union power_supply_propval prop_type;
++	union power_supply_propval online = {}, status = {}, vbat0 = {};
++	union power_supply_propval prop_type = {};
+ 	int cur_chr_type = 0, old_vbat0 = 0;
+ 
+@@ -863,5 +858,5 @@
+ 
+ 	if (IS_ERR_OR_NULL(chg_psy)) {
+-		chg_psy = devm_power_supply_get_by_phandle(&gm->gauge->pdev->dev,
++		chg_psy = devm_power_supply_get_by_reference(&gm->gauge->pdev->dev,
+ 							   "charger");
+ 		bm_err("%s retry to get chg_psy\n", __func__);
+@@ -870,10 +865,13 @@
+ 		ret = power_supply_get_property(chg_psy,
+ 			POWER_SUPPLY_PROP_ONLINE, &online);
++		if (ret)
++			return;
+ 
+ 		ret = power_supply_get_property(chg_psy,
+ 			POWER_SUPPLY_PROP_STATUS, &status);
+ 
+-		ret = power_supply_get_property(chg_psy,
+-			POWER_SUPPLY_PROP_ENERGY_EMPTY, &vbat0);
++		/* BQ25890 does not expose the MT6375 ENERGY_EMPTY flag. */
++		if (ret)
++			return;
+ 
+ 		if (!online.intval) {
+@@ -1270,4 +1268,5 @@
+ 
+ 	gauge = (struct mtk_gauge *)power_supply_get_drvdata(psy);
++	power_supply_put(psy);
+ 	gm = gauge->gm;
+ 	if (gm != NULL && gm->disableGM30) {
+@@ -1296,5 +1295,5 @@
+ int gauge_get_int_property(enum gauge_property gp)
+ {
+-	int val;
++	int val = 0;
+ 
+ 	gauge_get_property(gp, &val);
+@@ -1314,4 +1313,5 @@
+ 
+ 	gauge = (struct mtk_gauge *)power_supply_get_drvdata(psy);
++	power_supply_put(psy);
+ 	attr = gauge->attr;
+ 
+@@ -1841,5 +1841,5 @@
+ 	int bat_id, multi_battery, active_table, i, j, ret, column;
+ 	int r_pseudo100_raw = 0, r_pseudo100_col = 0;
+-	int lk_v, lk_i, shuttime;
++	int lk_v = 0, lk_i = 0, shuttime = 0;
+ 	char node_name[128];
+ 	struct fuel_gauge_custom_data *fg_cust_data;
+@@ -2618,33 +2618,4 @@
+ 	return 0;
+ }
+-int gauge_get_resistance_id(void)
+-{
+-	int id_volt = 0;
+-	int id;
+-	id_volt = (battery_get_bat_id_voltage())*1000;
+-	bm_err("[%s] id_volt = %d",__func__,id_volt);
+-	if (id_volt >= COSMX_MIN_VOLTAGE && id_volt <= COSMX_MAX_VOLTAGE) {
+-		id = 0;
+-	} else if (id_volt >= SWD_MIN_VOLTAGE && id_volt <= SWD_MAX_VOLTAGE ){
+-		id  = 1;
+-	} else {
+-		bm_err("bat_id get fail, load default id");
+-		id  = 2;
+-	}
+-	bm_err("[%s] bat_id_get_adc_num:%d, id_volt:%d, bat_id:%d\n",
+-		__func__, bat_id_get_adc_num(), id_volt,  id);
+-	return id;
+-}
+-static int resistance_id_get(struct mtk_battery *gm,
+-	struct mtk_battery_sysfs_field_info *attr,
+-	int *val)
+-{
+-	if(gm)
+-		*val = gauge_get_resistance_id();
+-	else
+-		*val = 0;
+-	return 0;
+-}
+-
+ static int shutdown_delay_get(struct mtk_battery *gm,
+ 	struct mtk_battery_sysfs_field_info *attr,
+@@ -2665,55 +2636,4 @@
+ 		gm->fake_shutdown_delay_enable = val;
+ 	pr_err("%s %d\n", __func__, val);
+-	return 0;
+-}
+-
+-static int smart_batt_get(struct mtk_battery *gm,
+-	struct mtk_battery_sysfs_field_info *attr,
+-	int *val)
+-{
+-	*val = gm->diff_fv_val;
+-	pr_err("%s val:%d\n",
+-		__func__, *val);
+-	return 0;
+-}
+-static int smart_batt_set(struct mtk_battery *gm,
+-	struct mtk_battery_sysfs_field_info *attr,
+-	int val)
+-{
+-	smart_batt_set_diff_fv(val);
+-	gm->diff_fv_val = val;
+-	pr_err("%s val:%d\n",
+-		__func__, val);
+-	return 0;
+-}
+-
+-static int night_charging_get(struct mtk_battery *gm,
+-	struct mtk_battery_sysfs_field_info *attr,
+-	int *val)
+-{
+-	*val = night_charging_get_flag();
+-	return 0;
+-}
+-static int night_charging_set(struct mtk_battery *gm,
+-	struct mtk_battery_sysfs_field_info *attr,
+-	int val)
+-{
+-	night_charging_set_flag(!!val);
+-	return 0;
+-}
+-
+-static int input_suspend_get(struct mtk_battery *gm,
+-	struct mtk_battery_sysfs_field_info *attr,
+-	int *val)
+-{
+-	*val = input_suspend_get_flag();
+-	return 0;
+-}
+-
+-static int input_suspend_set(struct mtk_battery *gm,
+-	struct mtk_battery_sysfs_field_info *attr,
+-	int val)
+-{
+-	input_suspend_set_flag(!!val);
+ 	return 0;
+ }
+@@ -2994,9 +2914,9 @@
+ 	BAT_SYSFS_FIELD_WO(reset, BAT_PROP_FG_RESET),
+ 	BAT_SYSFS_FIELD_RW(log_level, BAT_PROP_LOG_LEVEL),
+-	BAT_SYSFS_FIELD_RO(resistance_id, BAT_PROP_BAT_ID),
++	{ .prop = BAT_PROP_BAT_ID },
+ 	BAT_SYSFS_FIELD_RW(shutdown_delay, BAT_PROP_SHUTDOWN_DELAY),
+-	BAT_SYSFS_FIELD_RW(smart_batt, BAT_PROP_SMART_BATT),
+-	BAT_SYSFS_FIELD_RW(night_charging, BAT_PROP_NIGHT_CHARGING),
+-	BAT_SYSFS_FIELD_RW(input_suspend, BAT_PROP_INPUT_SUSPEND),
++	{ .prop = BAT_PROP_SMART_BATT },
++	{ .prop = BAT_PROP_NIGHT_CHARGING },
++	{ .prop = BAT_PROP_INPUT_SUSPEND },
+ 	BAT_SYSFS_FIELD_WO(temp_th, BAT_PROP_TEMP_TH_GAP),
+ };
+@@ -3013,5 +2933,7 @@
+ 
+ 	gm = (struct mtk_battery *)power_supply_get_drvdata(psy);
+-	if (battery_sysfs_field_tbl[bp].prop == bp)
++	power_supply_put(psy);
++	if ((unsigned int)bp < ARRAY_SIZE(battery_sysfs_field_tbl) &&
++	    battery_sysfs_field_tbl[bp].prop == bp && battery_sysfs_field_tbl[bp].get)
+ 		battery_sysfs_field_tbl[bp].get(gm,
+ 			&battery_sysfs_field_tbl[bp], val);
+@@ -3026,5 +2948,5 @@
+ int battery_get_int_property(enum battery_property bp)
+ {
+-	int val;
++	int val = 0;
+ 
+ 	battery_get_property(bp, &val);
+@@ -3043,6 +2965,8 @@
+ 
+ 	gm = (struct mtk_battery *)power_supply_get_drvdata(psy);
+-
+-	if (battery_sysfs_field_tbl[bp].prop == bp)
++	power_supply_put(psy);
++
++	if ((unsigned int)bp < ARRAY_SIZE(battery_sysfs_field_tbl) &&
++	    battery_sysfs_field_tbl[bp].prop == bp && battery_sysfs_field_tbl[bp].set)
+ 		battery_sysfs_field_tbl[bp].set(gm,
+ 			&battery_sysfs_field_tbl[bp], val);
+@@ -3063,10 +2987,11 @@
+ static void battery_sysfs_init_attrs(void)
+ {
+-	int i, limit = ARRAY_SIZE(battery_sysfs_field_tbl);
++	int i, count = 0, limit = ARRAY_SIZE(battery_sysfs_field_tbl);
+ 
+ 	for (i = 0; i < limit; i++)
+-		battery_sysfs_attrs[i] = &battery_sysfs_field_tbl[i].attr.attr;
+-
+-	battery_sysfs_attrs[limit] = NULL; /* Has additional entry for this */
++		if (battery_sysfs_field_tbl[i].attr.attr.name)
++			battery_sysfs_attrs[count++] = &battery_sysfs_field_tbl[i].attr.attr;
++
++	battery_sysfs_attrs[count] = NULL; /* Has additional entry for this */
+ }
+ 
+@@ -3230,6 +3155,6 @@
+ 
+ 	ktime = ktime_set(10, 0);
+-	hrtimer_init(&gm->fg_hrtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-	gm->fg_hrtimer.function = fg_drv_thread_hrtimer_func;
++	hrtimer_setup(&gm->fg_hrtimer, fg_drv_thread_hrtimer_func,
++		      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 	hrtimer_start(&gm->fg_hrtimer, ktime, HRTIMER_MODE_REL);
+ }
+@@ -3248,5 +3173,5 @@
+ }
+ 
+-static enum alarmtimer_restart tracking_timer_callback(
++static void tracking_timer_callback(
+ 	struct alarm *alarm, ktime_t now)
+ {
+@@ -3257,5 +3182,5 @@
+ 	bm_debug("[%s]\n", __func__);
+ 	schedule_work(&gm->tracking_timer_work);
+-	return ALARMTIMER_NORESTART;
++	return;
+ }
+ 
+@@ -3270,5 +3195,5 @@
+ }
+ 
+-static enum alarmtimer_restart one_percent_timer_callback(
++static void one_percent_timer_callback(
+ 	struct alarm *alarm, ktime_t now)
+ {
+@@ -3279,5 +3204,5 @@
+ 	bm_debug("[%s]\n", __func__);
+ 	schedule_work(&gm->one_percent_timer_work);
+-	return ALARMTIMER_NORESTART;
++	return;
+ }
+ 
+@@ -3296,5 +3221,5 @@
+ }
+ 
+-static enum alarmtimer_restart sw_uisoc_timer_callback(
++static void sw_uisoc_timer_callback(
+ 	struct alarm *alarm, ktime_t now)
+ {
+@@ -3305,5 +3230,5 @@
+ 	bm_debug("[%s]\n", __func__);
+ 	schedule_work(&gm->sw_uisoc_timer_work);
+-	return ALARMTIMER_NORESTART;
++	return;
+ }
+ 
+@@ -3736,5 +3661,5 @@
+ }
+ 
+-static enum alarmtimer_restart power_misc_kthread_fgtimer_func(
++static void power_misc_kthread_fgtimer_func(
+ 	struct alarm *alarm, ktime_t now)
+ {
+@@ -3744,5 +3669,5 @@
+ 
+ 	wake_up_power_misc(info);
+-	return ALARMTIMER_NORESTART;
++	return;
+ }
+ 
+@@ -3762,5 +3687,5 @@
+ 		ktime = ktime_set(end_time.tv_sec, end_time.tv_nsec);
+ 
+-		alarm_start(&sdd->kthread_fgtimer, ktime);
++		alarm_start_timer(&sdd->kthread_fgtimer, ktime, false);
+ 		bm_debug("%s:set new alarm timer:%ds\n",
+ 			__func__, secs);
+@@ -3850,5 +3775,5 @@
+ 	mutex_init(&gm->ops_lock);
+ 
+-	gm->bs_data.chg_psy = devm_power_supply_get_by_phandle(&pdev->dev,
++	gm->bs_data.chg_psy = devm_power_supply_get_by_reference(&pdev->dev,
+ 							 "charger");
+ 	if (IS_ERR_OR_NULL(gm->bs_data.chg_psy))
+@@ -4036,6 +3961,8 @@
+ 		bm_err("[%s]: enable Kernel mode Gauge\n", __func__);
+ 	}
+-
+-	return 0;
+-}
+-
++	/* The USB provider may have reported before the battery was bound. */
++	mtk_battery_external_power_changed(gm->bs_data.psy);
++
++	return 0;
++}
++
+--- a/mtk_battery_algo.c
++++ b/mtk_battery_algo.c
+@@ -31,5 +31,5 @@
+ 
+ 		ktime = ktime_set(end_time.tv_sec, end_time.tv_nsec);
+-		alarm_start(&gm->tracking_timer, ktime);
++		alarm_start_timer(&gm->tracking_timer, ktime, false);
+ 	} else {
+ 		alarm_cancel(&gm->tracking_timer);
+@@ -89,5 +89,6 @@
+ 		ret = power_supply_get_property(psy,
+ 			POWER_SUPPLY_PROP_ONLINE, &val);
+-		if (val.intval == true)
++		power_supply_put(psy);
++		if (!ret && val.intval == true)
+ 			return true;
+ 	}
+@@ -97,5 +98,6 @@
+ 		ret = power_supply_get_property(psy,
+ 			POWER_SUPPLY_PROP_ONLINE, &val);
+-		if (val.intval == true)
++		power_supply_put(psy);
++		if (!ret && val.intval == true)
+ 			return true;
+ 	}
+--- a/mtk_battery_daemon.c
++++ b/mtk_battery_daemon.c
+@@ -11,4 +11,5 @@
+ #include <linux/platform_device.h>
+ #include <linux/reboot.h>	/*kernel_power_off*/
++#include <linux/vmalloc.h>
+ #include <linux/skbuff.h>	/* netlink */
+ #include <linux/socket.h>	/* netlink */
+@@ -2331,5 +2332,5 @@
+ 
+ 		if ((size - 4) > 0) {
+-			strncpy(param_buf, buf + 4, size - 4);
++			memcpy(param_buf, buf + 4, size - 4);
+ 			param_buf[size - 4 - 1] = '\0';
+ 			bm_err("[FG_IT]cmd_buf %s, param_buf %s\n",
+@@ -2369,5 +2370,5 @@
+ 	const char *buf, size_t size)
+ {
+-	char copy_str[7], buf_str[350];
++	char copy_str[7], buf_str[351] = {};
+ 	char *s = buf_str, *pch;
+ 	/* char *ori = buf_str; */
+@@ -2396,5 +2397,5 @@
+ 	}
+ 
+-	strncpy(buf_str, buf, size);
++	memcpy(buf_str, buf, size);
+ 	bm_err("%s, copy str=%s\n", __func__, buf_str);
+ 
+@@ -2406,8 +2407,10 @@
+ 
+ 			chr_size = pch - s;
++			if (chr_size < 1 || chr_size > 6 || count >= ARRAY_SIZE(value))
++				return -EINVAL;
+ 			if (count == 0)
+-				strncpy(copy_str, s, chr_size);
++				memcpy(copy_str, s, chr_size);
+ 			else
+-				strncpy(copy_str, s+1, chr_size-1);
++				memcpy(copy_str, s+1, chr_size-1);
+ 
+ 			kstrtoint(copy_str, 10, &value[count]);
+@@ -2851,7 +2854,7 @@
+ 
+ 			if (msg->fgd_subcmd_para1 == 0)
+-				alarm_start(&gm->tracking_timer, ktime);
++				alarm_start_timer(&gm->tracking_timer, ktime, false);
+ 			else
+-				alarm_start(&gm->one_percent_timer, ktime);
++				alarm_start_timer(&gm->one_percent_timer, ktime, false);
+ 		} else {
+ 			if (msg->fgd_subcmd_para1 == 0)
+@@ -2931,5 +2934,5 @@
+ 			else if (gm->soc != gm->ui_soc) {
+ 				ktime = ktime_set(60, 0);
+-				alarm_start(&gm->sw_uisoc_timer, ktime);
++				alarm_start_timer(&gm->sw_uisoc_timer, ktime, false);
+ 			}
+ 		}

@@ -1,52 +1,32 @@
 --- a/mtk_battery.c
 +++ b/mtk_battery.c
-@@ -479,6 +479,22 @@
- 	"usb",
- };
- 
+@@ -481,0 +482,20 @@
 +/*
-+ * The UISOC tracker can start from a stale RTC value after boot. In kernel
-+ * gauge mode the coulomb/OCV algorithm's SOC is the current estimate; expose
-+ * it directly (rounded, 0..100) without changing the gauge or charger state.
++ * Present the charge level tracked for the user interface, as the 5.10
++ * power supply did. Raw coulomb/OCV SOC remains the internal gauge estimate.
++ * A board-reported termination is full regardless of the raw model estimate.
 + */
 +static int battery_display_capacity(struct mtk_battery *gm)
 +{
-+	int soc = READ_ONCE(gm->algo.soc);
++	int capacity = READ_ONCE(gm->ui_soc);
 +
-+	if (soc <= 0)
-+		return 0;
-+	if (soc >= 10000)
++	if (READ_ONCE(gm->bs_data.bat_status) == POWER_SUPPLY_STATUS_FULL) {
++		/* Continue from full after unplug, rather than from the stale
++		 * pre-charge UI estimate. The raw gauge SOC is not changed.
++		 */
++		WRITE_ONCE(gm->algo.ui_soc, 10000);
++		WRITE_ONCE(gm->ui_soc, 100);
 +		return 100;
-+	return (soc + 50) / 100;
++	}
++	return clamp(capacity, 0, 100);
 +}
 +
- static int battery_psy_get_property(struct power_supply *psy,
- 	enum power_supply_property psp,
- 	union power_supply_propval *val)
-@@ -496,7 +512,7 @@
- 	bs_data = &gm->bs_data;
- 
- 	if (gm->algo.active == true)
+@@ -499 +519 @@
 -		bs_data->bat_capacity = gm->ui_soc;
 +		bs_data->bat_capacity = battery_display_capacity(gm);
- 
- 	/* gauge_get_property should check return value */
- 	/* to avoid i2c suspend but query by other module */
-@@ -630,7 +646,7 @@
- 			 */
- 			int quse = READ_ONCE(gm->algo.quse_tb1);
- 			int percent = psp == POWER_SUPPLY_PROP_CHARGE_FULL ?
+@@ -633 +653 @@
 -				100 : READ_ONCE(gm->ui_soc);
 +				100 : battery_display_capacity(gm);
- 
- 			if (quse <= 0 || quse > INT_MAX / 100 ||
- 			    percent < 0 || percent > 100)
-@@ -2462,7 +2478,7 @@
- 		bat_data->bat_capacity = 50;
- 
- 	if (gm->algo.active == true)
+@@ -2465 +2485 @@
 -		bat_data->bat_capacity = gm->ui_soc;
 +		bat_data->bat_capacity = battery_display_capacity(gm);
- 
- 	power_supply_changed(bat_psy);
- 

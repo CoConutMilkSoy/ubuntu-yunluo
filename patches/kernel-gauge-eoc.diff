@@ -1,13 +1,32 @@
 --- a/mtk_battery_algo.c
 +++ b/mtk_battery_algo.c
-@@ -1699,9 +1699,69 @@
- 		pdata->vbat2_det_voltage3);
- }
- 
+@@ -9,0 +10,2 @@
++
++static void fgr_rebase_stale_uisoc(struct mtk_battery *gm);
+@@ -1255,0 +1258 @@
++	fgr_rebase_stale_uisoc(gm);
+@@ -1701,0 +1705,80 @@
 +/*
-+ * Learn the usable full-charge capacity at a charger-confirmed EOC and
-+ * rebase the coulomb/OCV reference. This mirrors the daemon's full-charge
-+ * calibration without changing charger voltage/current or safety limits.
++ * Rebase UI tracking only when its persisted RTC value is too far from the
++ * live gauge estimate to be normal hysteresis. Standalone kernel gauge mode
++ * can otherwise keep a stale Android UI value indefinitely.
++ */
++static void fgr_rebase_stale_uisoc(struct mtk_battery *gm)
++{
++	struct mtk_battery_algo *algo = &gm->algo;
++	int gauge_ui = clamp(algo->fg_c_soc, 0, 10000);
++
++	if (abs(algo->ui_d0_soc - gauge_ui) <= 1000)
++		return;
++	algo->ui_d0_soc = gauge_ui;
++	pr_info("[yunluo-ui] stale RTC UI %d, gauge UI %d; rebase\n",
++		algo->rtc_ui_soc, gauge_ui);
++}
++
++/*
++ * Charger-confirmed termination ends the UI charging indication even when
++ * the coulomb model's capacity estimate is low. Preserve the original
++ * near-full capacity calibration only when the gauge agrees it is near full.
 + */
 +static void fgr_chr_full_int_handler(struct mtk_battery *gm)
 +{
@@ -19,15 +38,23 @@
 +	if (gm->bs_data.bat_status != POWER_SUPPLY_STATUS_FULL ||
 +	    gm->disableGM30)
 +		return;
-+	/* Only trust a near-full internal estimate; do not force low SOC to 100. */
++	/* The 5.10 UI flow reports 100% on charger termination. */
 +	soc = READ_ONCE(algo->soc);
-+	quse = READ_ONCE(algo->quse_tb1);
-+	qmax = READ_ONCE(algo->qmax_t_0ma_tb1);
-+	if (soc < 9000 || soc > 10000 || quse <= 0 || qmax <= 0 ||
-+	    quse > INT_MAX / 100 || qmax > INT_MAX / 100)
-+		return;
++	WRITE_ONCE(algo->ui_soc, 10000);
 +	temp = force_get_tbat(gm, true);
 +	if (temp < 0 || temp > 45)
++		return;
++	if (soc < 9000 || soc > 10000) {
++		pr_info_ratelimited("yunluo-eoc: charger full ui=100 gauge_soc=%d (model unchanged)\n",
++			soc);
++		return;
++	}
++
++	/* Only the internal calibration requires a near-full gauge estimate. */
++	quse = READ_ONCE(algo->quse_tb1);
++	qmax = READ_ONCE(algo->qmax_t_0ma_tb1);
++	if (quse <= 0 || qmax <= 0 ||
++	    quse > INT_MAX / 100 || qmax > INT_MAX / 100)
 +		return;
 +
 +	/* Scale nominal capacity by the actual full-charge SOC (0.01% units). */
@@ -53,20 +80,14 @@
 +	algo->soc = 10000;
 +	algo->fg_c_d0_soc = 10000;
 +	algo->fg_c_d0_ocv = SOC_to_OCV_c(gm, 10000);
-+	algo->ui_soc = 10000;
 +	gm->algo_qmax = qmax;
 +	gm->aging_factor = af;
 +	pr_info_ratelimited("yunluo-eoc: calibrated quse=%d aging=%d soc=100\n",
 +		algo->quse_tb1, af);
 +}
 +
- void do_fg_algo(struct mtk_battery *gm, unsigned int intr_num)
- {
- 	switch (intr_num) {
+@@ -1704,0 +1788,4 @@
 +	case FG_INTR_CHR_FULL:
 +		fgr_chr_full_int_handler(gm);
 +		fgr_int_end_flow(gm, FG_INTR_CHR_FULL);
 +		break;
- 	case FG_INTR_BAT_TMP_C_HT:
- 		fgr_temp_c_int_handler(gm);
- 		fgr_int_end_flow(gm, FG_INTR_BAT_TMP_HT);
