@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Board-only initialization. Fall back to software rendering on probe errors.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /usr/lib/yunluo-mainline-test/radio
+sha256sum --quiet -c SHA256SUMS
+load_group() {
+    while read -r module; do
+        insmod "./$module" || return 1
+    done < "$1.modules"
+}
+load_group thermal || echo "LVTS unavailable" >&2
+load_group cpufreq || echo "CPU frequency driver unavailable" >&2
+insmod ./yun_guard.ko || echo "Thermal guard unavailable" >&2
+load_group backlight || echo "KTZ8866 unavailable" >&2
+for name in mtk-pmic-wrap mt6397 mt6358-regulator; do
+    insmod "./$name.ko"
+done
+test -L /sys/bus/platform/devices/mt6358-regulator/driver
+load_group panfrost
+test -c /dev/dri/renderD128
+test "$(basename "$(readlink -f /sys/class/drm/renderD128/device/driver)")" = panfrost
+printf 'MESA_LOADER_DRIVER_OVERRIDE=mediatek\n' >/run/yunluo-graphics

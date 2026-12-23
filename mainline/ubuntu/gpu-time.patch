@@ -1,0 +1,58 @@
+--- a/drivers/gpu/drm/panfrost/panfrost_devfreq.h
++++ b/drivers/gpu/drm/panfrost/panfrost_devfreq.h
+@@ -28,0 +29,6 @@
++	/* Monotonic totals independent of the devfreq governor's sample window. */
++	u64 account_start_ns;
++	u64 busy_start_ns;
++	u64 total_busy_ns;
++	unsigned long next_check;
++	bool hot;
+--- a/drivers/gpu/drm/panfrost/panfrost_devfreq.c
++++ b/drivers/gpu/drm/panfrost/panfrost_devfreq.c
+@@ -14,0 +15 @@
++#include "mt6789-gpu-dvfs.h"
+@@ -37,0 +39,2 @@
++	if (pfdev->mfg && *freq > 390000000UL && !mt6789_can_boost(&pfdev->pfdevfreq))
++		*freq = 390000000UL;
+@@ -139 +142 @@
+-	ret = panfrost_read_speedbin(dev);
++	ret = pfdev->mfg ? mt6789_gpu_bin(dev) : panfrost_read_speedbin(dev);
+@@ -162,0 +166 @@
++	pfdevfreq->account_start_ns = ktime_get_ns();
+@@ -268,0 +273,2 @@
++	if (!pfdevfreq->busy_count)
++		pfdevfreq->busy_start_ns = ktime_to_ns(pfdevfreq->time_last_update);
+@@ -285 +291,3 @@
+-	WARN_ON(--pfdevfreq->busy_count < 0);
++	if (!WARN_ON(pfdevfreq->busy_count <= 0) && !--pfdevfreq->busy_count)
++		pfdevfreq->total_busy_ns += ktime_to_ns(pfdevfreq->time_last_update) -
++					   pfdevfreq->busy_start_ns;
+--- a/drivers/gpu/drm/panfrost/panfrost_drv.c
++++ b/drivers/gpu/drm/panfrost/panfrost_drv.c
+@@ -883,0 +884,24 @@
++/* Match the 5.10 gpu_time_ns ABI: elapsed time with one or more active
++ * job slots, then elapsed idle time. Do not wake a suspended GPU. */
++static ssize_t gpu_time_ns_show(struct device *dev, struct device_attribute *attr,
++				char *buf)
++{
++	struct panfrost_device *pfdev = dev_get_drvdata(dev);
++	struct panfrost_devfreq *df = &pfdev->pfdevfreq;
++	unsigned long flags;
++	u64 busy, now, idle;
++
++	if (!df->devfreq)
++		return -ENODATA;
++	spin_lock_irqsave(&df->lock, flags);
++	now = ktime_get_ns();
++	busy = df->total_busy_ns;
++	if (df->busy_count)
++		busy += now - df->busy_start_ns;
++	idle = now - df->account_start_ns - busy;
++	spin_unlock_irqrestore(&df->lock, flags);
++
++	return sysfs_emit(buf, "%llu %llu\n", busy, idle);
++}
++static DEVICE_ATTR_RO(gpu_time_ns);
++
+@@ -885,0 +910 @@
++	&dev_attr_gpu_time_ns.attr,

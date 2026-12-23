@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/iio/adc/mediatek,mt6358-auxadc.h>
+#include <dt-bindings/phy/phy.h>
+
+&pmic {
+	pmic_adc: adc {
+		compatible = "mediatek,mt6358-auxadc";
+		#io-channel-cells = <1>;
+	};
+
+	rtc {
+		compatible = "mediatek,mt6358-rtc";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		fg_init: spare@0 { reg = <0 1>; };
+		/* The upstream RTC NVMEM layout exports HOU, DOM, DOW, MTH. */
+		fg_soc: spare@3 { reg = <3 1>; };
+	};
+
+	mtk_gauge: fuel-gauge {
+		compatible = "mediatek,mt6358-gauge";
+		io-channels = <&pmic_adc MT6358_AUXADC_BAT_TEMP>,
+			      <&pmic_adc MT6358_AUXADC_BATADC>,
+			      <&pmic_adc MT6358_AUXADC_VBIF>,
+			      <&pmic_adc MT6358_AUXADC_VBAT>;
+		io-channel-names = "pmic_battery_temp", "pmic_battery_voltage",
+				   "pmic_bif_voltage", "pmic_ptim_voltage";
+		nvmem-cells = <&fg_init>, <&fg_soc>;
+		nvmem-cell-names = "initialization", "state-of-charge";
+		charger = <&bq25890>;
+	};
+};
+
+/ {
+	soc {
+		i2c@11017000 {
+			compatible = "mediatek,mt6789-i2c";
+			reg = <0 0x11017000 0 0x1000>, <0 0x10217400 0 0x80>;
+			interrupts = <GIC_SPI 149 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&impc CLK_IMPC_I2C5>, <&infra CLK_INFRA_AP_DMA>;
+			clock-names = "main", "dma";
+			clock-div = <1>;
+			clock-frequency = <100000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			bq25890: charger@6a {
+				compatible = "xiaomi,yunluo-bq25890-monitor";
+				reg = <0x6a>;
+				switch-sel-gpios = <&pio 107 GPIO_ACTIVE_HIGH>;
+				phys = <&u2port PHY_TYPE_USB2>;
+				phy-names = "usb2-phy";
+			};
+		};
+	};
+};
+
+#include "mt6789_battery_prop.dtsi"

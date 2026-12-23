@@ -19,11 +19,42 @@ static const int limit[][2] = {
 };
 static void poll_soc(struct work_struct *w);
 static DECLARE_DELAYED_WORK(work,poll_soc);
+#ifdef YUNLUO_LVTS
+static int read_soc_max(int *result)
+{
+	static const char * const names[] = {
+		"cpu-little1", "cpu-little2", "cpu-little3", "cpu-little4",
+		"cpu-big1", "cpu-big2", "cpu-big3", "cpu-big4",
+		"gpu2", "gpu1", "soc1", "soc2", "md",
+	};
+	int i, temp, err;
+
+	*result = INT_MIN;
+	for (i = 0; i < ARRAY_SIZE(names); i++) {
+		struct thermal_zone_device *tz = thermal_zone_get_zone_by_name(names[i]);
+
+		if (IS_ERR_OR_NULL(tz))
+			return -ENODEV;
+		err = thermal_zone_get_temp(tz, &temp);
+		if (err || temp < -20000 || temp > 150000)
+			return err ?: -ERANGE;
+		*result = max(*result, temp);
+	}
+	return 0;
+}
+#else
+static int read_soc_max(int *result)
+{
+	struct thermal_zone_device *tz = thermal_zone_get_zone_by_name("soc_max");
+
+	return IS_ERR_OR_NULL(tz) ? -ENODEV : thermal_zone_get_temp(tz, result);
+}
+#endif
+
 static void poll_soc(struct work_struct *w)
 {
- struct thermal_zone_device *tz = thermal_zone_get_zone_by_name("soc_max");
  int t=0,err,i,n,rc,failed=0;
- err=IS_ERR_OR_NULL(tz)?-ENODEV:thermal_zone_get_temp(tz,&t);
+ err=read_soc_max(&t);
  n=next_level(level,err,t);
  if (n!=level || qos_error) {
   for (i=0;i<2;i++) {

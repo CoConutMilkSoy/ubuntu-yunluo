@@ -1,7 +1,7 @@
 --- a/drivers/clk/mediatek/Makefile
 +++ b/drivers/clk/mediatek/Makefile
 @@ -3,0 +4 @@
-+obj-$(CONFIG_COMMON_CLK_MT6789) += clk-mt6789-ufs.o
++obj-$(CONFIG_COMMON_CLK_MT6789) += clk-mt6789.o
 --- a/drivers/clk/mediatek/Kconfig
 +++ b/drivers/clk/mediatek/Kconfig
 @@ -12,0 +13,6 @@
@@ -10,12 +10,543 @@
 +	bool "MediaTek MT6789 infrastructure clocks"
 +	select COMMON_CLK_MEDIATEK
 +	help
-+	  Enable the INFRA_AO clock gates for the MT6789 UFS host.
++	  Enable the MT6789 clocks for UFS, USB and SPI.
 --- a/arch/arm64/boot/dts/mediatek/Makefile
 +++ b/arch/arm64/boot/dts/mediatek/Makefile
-@@ -5,0 +6 @@
+@@ -5,0 +6,2 @@
 +dtb-$(CONFIG_ARCH_MEDIATEK) += mt6789-xiaomi-yunluo-ubuntu.dtb
++dtb-$(CONFIG_ARCH_MEDIATEK) += mt6789-xiaomi-yunluo-installed.dtb
 --- a/arch/arm64/kernel/Makefile
 +++ b/arch/arm64/kernel/Makefile
 @@ -45,0 +46 @@
 +obj-$(CONFIG_YUNLUO_LK_HANDOFF)		+= yunluo-log-store.o
+--- a/drivers/pinctrl/mediatek/Makefile
++++ b/drivers/pinctrl/mediatek/Makefile
+@@ -23,0 +24 @@
++obj-$(CONFIG_PINCTRL_MT6789)		+= pinctrl-mt6789.o
+--- a/drivers/pinctrl/mediatek/Kconfig
++++ b/drivers/pinctrl/mediatek/Kconfig
+@@ -161,0 +162,6 @@
++config PINCTRL_MT6789
++	bool "MediaTek MT6789 pin control"
++	depends on OF && (ARM64 || COMPILE_TEST)
++	select PINCTRL_MTK_PARIS
++	select EINT_MTK
++
+--- a/drivers/input/touchscreen/Makefile
++++ b/drivers/input/touchscreen/Makefile
+@@ -71,0 +72 @@
++obj-$(CONFIG_TOUCHSCREEN_NOVATEK_NT36523)	+= novatek-nt36523.o
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -693,0 +694,8 @@
++config TOUCHSCREEN_NOVATEK_NT36523
++	tristate "Novatek NT36523 SPI touchscreen"
++	depends on SPI
++	select FW_LOADER
++	help
++	  Enable the NT36523 dual-die touchscreen on the Xiaomi Redmi Pad.
++	  The panel-specific firmware must be available when the driver probes.
++
+--- a/drivers/phy/mediatek/phy-mtk-tphy.c
++++ b/drivers/phy/mediatek/phy-mtk-tphy.c
+@@ -71,0 +72,3 @@
++/* Private phy_set_mode_ext() submodes for the charger DPDM switch. */
++#define PHY_MODE_BC11_SW_SET		1
++#define PHY_MODE_BC11_SW_CLR		2
+@@ -934,0 +938,7 @@
++	case PHY_MODE_INVALID:
++		if (!of_device_is_compatible(tphy->dev->of_node, "mediatek,mt6789-tphy"))
++			return;
++		/* End the old session before re-sampling the forced ID. */
++		tmp &= ~GENMASK(5, 0);
++		tmp |= GENMASK(13, 8) | 0x11;
++		break;
+@@ -936,0 +947,14 @@
++		if (of_device_is_compatible(tphy->dev->of_node, "mediatek,mt6789-tphy")) {
++			/* The L83 Type-C controller is external to MUSB. Match
++			 * the downstream peripheral session indication.
++			 * This does not enable the charger's VBUS boost output.
++			 */
++			tmp &= ~GENMASK(5, 0);
++			tmp |= GENMASK(13, 8) | 0x2f;
++			mtk_phy_update_field(u2_banks->com + U3P_USBPHYACR6,
++					     PA6_RG_U2_SQTH, 5);
++			mtk_phy_set_bits(u2_banks->com + U3P_USBPHYACR6, BIT(28));
++			mtk_phy_update_field(u2_banks->com + U3P_USBPHYACR6,
++					     GENMASK(31, 30), 1);
++			udelay(800);
++		}
+@@ -940,0 +965,4 @@
++		if (of_device_is_compatible(tphy->dev->of_node, "mediatek,mt6789-tphy")) {
++			tmp &= ~GENMASK(5, 0);
++			tmp |= GENMASK(13, 8) | 0x2d;
++		}
+@@ -1447 +1475,12 @@
+-	if (instance->type == PHY_TYPE_USB2)
++	if (instance->type == PHY_TYPE_USB2) {
++		if (mode == PHY_MODE_USB_DEVICE && submode) {
++			if (submode == PHY_MODE_BC11_SW_SET)
++				mtk_phy_set_bits(instance->u2_banks.com +
++						 U3P_USBPHYACR6,
++						 PA6_RG_U2_BC11_SW_EN);
++			else if (submode == PHY_MODE_BC11_SW_CLR)
++				mtk_phy_clear_bits(instance->u2_banks.com +
++						   U3P_USBPHYACR6,
++						   PA6_RG_U2_BC11_SW_EN);
++			return 0;
++		}
+@@ -1448,0 +1488 @@
++	}
+--- a/drivers/gpu/drm/sysfb/simpledrm.c
++++ b/drivers/gpu/drm/sysfb/simpledrm.c
+@@ -229,0 +230,2 @@
++	void __iomem *dsi;
++	struct drm_display_mode slow;
+@@ -569,0 +572,2 @@
++
++#include "simpledrm-yunluo.h"
+@@ -687,0 +692,5 @@
++		/* LK describes the active panel without a separate panel driver. */
++		if (!panel_node && of_machine_is_compatible("xiaomi,yunluo")) {
++			width_mm = simplefb_get_panel_width_mm_of(dev, of_node);
++			height_mm = simplefb_get_panel_height_mm_of(dev, of_node);
++		}
+@@ -733,0 +743,2 @@
++	if (of_node)
++		yunluo_modes_init(sdev, &pdev->dev);
+@@ -851 +862,2 @@
+-	drm_crtc_helper_add(crtc, &simpledrm_crtc_helper_funcs);
++	drm_crtc_helper_add(crtc, sdev->dsi ? &yunluo_crtc_helpers :
++					   &simpledrm_crtc_helper_funcs);
+@@ -866 +878,2 @@
+-				 DRM_MODE_CONNECTOR_Unknown);
++				 of_node && of_machine_is_compatible("xiaomi,yunluo") ?
++				 DRM_MODE_CONNECTOR_DSI : DRM_MODE_CONNECTOR_Unknown);
+@@ -869 +882,2 @@
+-	drm_connector_helper_add(connector, &simpledrm_connector_helper_funcs);
++	drm_connector_helper_add(connector, sdev->dsi ? &yunluo_connector_helpers :
++						       &simpledrm_connector_helper_funcs);
+--- a/drivers/pmdomain/mediatek/mtk-pm-domains.c
++++ b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+@@ -21,0 +22 @@
++#include "mt6789-pm-domains.h"
+@@ -1288,0 +1290,3 @@
++		.compatible = "mediatek,mt6789-power-controller",
++		.data = &mt6789_scpsys_data,
++	}, {
+--- a/drivers/soc/mediatek/mtk-pmic-wrap.c
++++ b/drivers/soc/mediatek/mtk-pmic-wrap.c
+@@ -758,0 +759,8 @@
++};
++
++static const int mt6789_regs[] = {
++	[PWRAP_WACS2_CMD] = 0x880,
++	[PWRAP_SWINF_2_WDATA_31_0] = 0x884,
++	[PWRAP_SWINF_2_RDATA_31_0] = 0x894,
++	[PWRAP_WACS2_VLDCLR] = 0x8a4,
++	[PWRAP_WACS2_RDATA] = 0x8a8,
+@@ -1320,0 +1329 @@
++	PWRAP_MT6789,
+@@ -1854,0 +1864 @@
++	case PWRAP_MT6789:
+@@ -2330,0 +2341,6 @@
++static const struct pmic_wrapper_type pwrap_mt6789 = {
++	.regs = mt6789_regs,
++	.type = PWRAP_MT6789,
++	.caps = PWRAP_CAP_ARB,
++};
++
+@@ -2452,0 +2469 @@
++	{ .compatible = "mediatek,mt6789-pwrap", .data = &pwrap_mt6789 },
+@@ -2535,0 +2553,7 @@
++	/* LK owns arbitration, watchdog and interrupt routing on MT6789.
++	 * Only use its initialized SWINF2 channel. Never reset the PMIC. */
++	if (wrp->master->type == PWRAP_MT6789) {
++		if (!(pwrap_readl(wrp, PWRAP_WACS2_RDATA) & PWRAP_STATE_INIT_DONE1))
++			return -ENODEV;
++		goto register_regmap;
++	}
+@@ -2590,0 +2615 @@
++register_regmap:
+--- a/drivers/cpufreq/mediatek-cpufreq-hw.c
++++ b/drivers/cpufreq/mediatek-cpufreq-hw.c
+@@ -71,0 +72,11 @@
++static const struct mtk_cpufreq_variant cpufreq_mtk_mt6789_variant = {
++	.reg_offsets = {
++		[REG_FREQ_LUT_TABLE]	= 0x0,
++		[REG_FREQ_ENABLE]	= 0x84,
++		[REG_FREQ_PERF_STATE]	= 0x88,
++		[REG_FREQ_HW_STATE]	= 0x8c,
++		[REG_EM_POWER_TBL]	= 0x90,
++		[REG_FREQ_LATENCY]	= 0x114,
++	},
++};
++
+@@ -422,0 +434 @@
++	{ .compatible = "mediatek,mt6789-cpufreq-hw", .data = &cpufreq_mtk_mt6789_variant },
+--- a/drivers/gpu/drm/panfrost/panfrost_device.h
++++ b/drivers/gpu/drm/panfrost/panfrost_device.h
+@@ -132,0 +133 @@
++	void __iomem *mfg;
+--- a/drivers/gpu/drm/panfrost/panfrost_drv.c
++++ b/drivers/gpu/drm/panfrost/panfrost_drv.c
+@@ -950,0 +951,8 @@
++static const struct panfrost_compatible mediatek_mt6789_data = {
++	.num_supplies = ARRAY_SIZE(default_supplies) - 1,
++	.supply_names = default_supplies,
++	.num_pm_domains = 4,
++	.pm_domain_names = mediatek_pm_domains,
++	.gpu_quirks = BIT(GPU_QUIRK_FORCE_AARCH64_PGTABLE),
++};
++
+@@ -996,0 +1005 @@
++	{ .compatible = "mediatek,mt6789-mali", .data = &mediatek_mt6789_data },
+--- a/drivers/gpu/drm/panfrost/panfrost_device.c
++++ b/drivers/gpu/drm/panfrost/panfrost_device.c
+@@ -259,0 +260,2 @@
++#include "panfrost-mt6789.h"
++
+@@ -275,0 +278,3 @@
++	err = mt6789_mali_supplies(pfdev);
++	if (err)
++		return err;
+@@ -285,0 +291,3 @@
++	err = mt6789_mali_clocks(pfdev);
++	if (err)
++		goto out_reset;
+@@ -291,0 +300,3 @@
++	err = mt6789_mali_gate(pfdev);
++	if (err)
++		goto out_clk;
+@@ -542,0 +554,3 @@
++	ret = mt6789_mali_gate(pfdev);
++	if (ret)
++		return ret;
+--- a/drivers/regulator/mt6358-regulator.c
++++ b/drivers/regulator/mt6358-regulator.c
+@@ -709,0 +710,10 @@
++		/* Preserve firmware-owned rails until their consumers are ported. */
++		if (of_machine_is_compatible("xiaomi,yunluo") &&
++		    mt6397->chip_id == MT6366_CHIP_ID) {
++			struct device_node *rail;
++
++			rail = of_get_child_by_name(pdev->dev.of_node, mt6358_info[i].desc.of_match);
++			if (!rail)
++				continue;
++			of_node_put(rail);
++		}
+--- a/drivers/thermal/mediatek/lvts_thermal.c
++++ b/drivers/thermal/mediatek/lvts_thermal.c
+@@ -178,0 +179 @@
++	u32 rc_ref;
+@@ -883,0 +885,14 @@
++	if (of_device_is_compatible(np, "mediatek,mt6789-lvts")) {
++		const void *data;
++		int len;
++
++		data = of_get_property(np, "mediatek,lvts-calibration", &len);
++		if (!data || len != 52)
++			return -EINVAL;
++		lvts_td->calib = devm_kmemdup(dev, data, len, GFP_KERNEL);
++		if (!lvts_td->calib)
++			return -ENOMEM;
++		lvts_td->calib_len = len;
++		return 0;
++	}
++
+@@ -931,0 +933,2 @@
++	if (!gt && of_device_is_compatible(dev->of_node, "mediatek,mt6789-lvts"))
++		golden_temp = 60;
+@@ -984,0 +988,5 @@
++		if (of_device_is_compatible(dev->of_node, "mediatek,mt6789-lvts")) {
++			if (lvts_td->calib_len < 48)
++				return -EINVAL;
++			lvts_ctrl[i].rc_ref = ((u32 *)lvts_td->calib)[8 + i] & GENMASK(23, 0);
++		}
+@@ -1045,0 +1054,2 @@
++
++#include "mt6789-lvts.h"
+@@ -1422,0 +1433,5 @@
++		if (of_device_is_compatible(dev->of_node, "mediatek,mt6789-lvts")) {
++			ret = mt6789_lvts_measure(lvts_ctrl, lvts_ctrl->rc_ref);
++			if (ret)
++				return ret;
++		}
+@@ -2054,0 +2070,61 @@
++	.ops = &lvts_platform_ops_mt7988,
++};
++
++static const u32 mt6789_conn_cmds[] = { 0xc103ffff, 0xc502fc00 };
++static const u32 mt6789_init_cmds[] = {
++	0xc1030300, 0xc1030420, 0xc1030500, 0xc10307a6,
++	0xc1030cfc, 0xc1030a8c, 0xc103098d, 0xc10308f1,
++};
++
++static const struct lvts_ctrl_data mt6789_ctrl[] = {
++	{
++		.lvts_sensor = {
++			{ .dt_id = 1, .cal_offsets = { 4, 5 } },
++			{ .dt_id = 2, .cal_offsets = { 6, 7 } },
++			{ .dt_id = 3, .cal_offsets = { 8, 9 } },
++			{ .dt_id = 4, .cal_offsets = { 10, 11 } },
++		},
++		VALID_SENSOR_MAP(1, 1, 1, 1),
++		.offset = 0x0,
++	},
++	{
++		.lvts_sensor = {
++			{ .dt_id = 5, .cal_offsets = { 12, 13 } },
++			{ .dt_id = 6, .cal_offsets = { 14, 15 } },
++			{ .dt_id = 7, .cal_offsets = { 16, 17 } },
++			{ .dt_id = 8, .cal_offsets = { 18, 19 } },
++		},
++		VALID_SENSOR_MAP(1, 1, 1, 1),
++		.offset = 0x100,
++	},
++	{
++		.lvts_sensor = {
++			{ .dt_id = 9, .cal_offsets = { 20, 21 } },
++			{ .dt_id = 10, .cal_offsets = { 22, 23 } },
++			{ .dt_id = 11, .cal_offsets = { 24, 25 } },
++			{ .dt_id = 12, .cal_offsets = { 26, 27 } },
++		},
++		VALID_SENSOR_MAP(1, 1, 1, 1),
++		.offset = 0x200,
++	},
++	{
++		.lvts_sensor = {
++			{ .dt_id = 13, .cal_offsets = { 28, 29 } },
++		},
++		VALID_SENSOR_MAP(1, 0, 0, 0),
++		.offset = 0x300,
++	},
++};
++
++static const struct lvts_data mt6789_lvts_data = {
++	.lvts_ctrl = mt6789_ctrl,
++	.num_lvts_ctrl = ARRAY_SIZE(mt6789_ctrl),
++	.conn_cmd = mt6789_conn_cmds,
++	.num_conn_cmd = ARRAY_SIZE(mt6789_conn_cmds),
++	.init_cmd = mt6789_init_cmds,
++	.num_init_cmd = ARRAY_SIZE(mt6789_init_cmds),
++	.temp_factor = LVTS_COEFF_A_MT8195,
++	.temp_offset = LVTS_COEFF_B_MT8195,
++	.gt_calib_bit_offset = 24,
++	.def_calibration = 35000,
++	.num_cal_offsets = 2,
+@@ -2189,0 +2266 @@
++	{ .compatible = "mediatek,mt6789-lvts", .data = &mt6789_lvts_data },
+--- a/drivers/i2c/busses/i2c-mt65xx.c
++++ b/drivers/i2c/busses/i2c-mt65xx.c
+@@ -511,0 +512,11 @@
++static const struct mtk_i2c_compatible mt6789_compat = {
++	.regs = mt_i2c_regs_v3,
++	.auto_restart = 1,
++	.aux_len_reg = 1,
++	.timing_adjust = 1,
++	.dma_sync = 1,
++	.ltiming_adjust = 1,
++	.apdma_sync = 1,
++	.max_dma_support = 36,
++};
++
+@@ -529,0 +541 @@
++	{ .compatible = "mediatek,mt6789-i2c", .data = &mt6789_compat },
+--- a/drivers/video/backlight/ktz8866.c
++++ b/drivers/video/backlight/ktz8866.c
+@@ -126,0 +127,2 @@
++#include "ktz8866-yunluo.h"
++
+@@ -141,0 +144,3 @@
++
++	if (of_device_is_compatible(client->dev.of_node, "xiaomi,yunluo-ktz8866"))
++		return yunluo_probe(client, ktz);
+@@ -176,0 +182,2 @@
++	if (of_device_is_compatible(client->dev.of_node, "xiaomi,yunluo-ktz8866"))
++		return;
+--- a/drivers/mfd/mt6397-core.c
++++ b/drivers/mfd/mt6397-core.c
+@@ -211,0 +212,15 @@
++static const struct resource mt6366_gauge_resources[] = {
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_FG_BAT1_H, "COULOMB_H"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_FG_BAT1_L, "COULOMB_L"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_BAT2_H, "VBAT_H"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_BAT2_L, "VBAT_L"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_NAG_C_DLTV, "NAFG"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_BATON_BAT_OUT, "BAT_OUT"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_FG_ZCV, "ZCV"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_FG_N_CHARGE_L, "FG_N_CHARGE_L"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_FG_IAVG_H, "FG_IAVG_H"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_FG_IAVG_L, "FG_IAVG_L"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_BAT_TEMP_H, "BAT_TMP_H"),
++	DEFINE_RES_IRQ_NAMED(MT6358_IRQ_BAT_TEMP_L, "BAT_TMP_L"),
++};
++
+@@ -212,0 +228,9 @@
++	{
++		.name = "mt6358-efuse",
++		.of_compatible = "mediatek,mt6358-efuse",
++	}, {
++		.name = "mt6358-gauge",
++		.num_resources = ARRAY_SIZE(mt6366_gauge_resources),
++		.resources = mt6366_gauge_resources,
++		.of_compatible = "mediatek,mt6358-gauge",
++	},
+--- a/drivers/rtc/rtc-mt6397.c
++++ b/drivers/rtc/rtc-mt6397.c
+@@ -19,0 +20,6 @@
++/* MT6366 on L83 stores years since 1968, including the factory RTC alarm. */
++static int l83_year_offset(void)
++{
++	return of_machine_is_compatible("xiaomi,yunluo") ? 68 : 0;
++}
++
+@@ -81 +87 @@
+-	tm->tm_year = data[RTC_OFFSET_YEAR];
++	tm->tm_year = data[RTC_OFFSET_YEAR] + l83_year_offset();
+@@ -123 +129 @@
+-	data[RTC_OFFSET_YEAR] = tm->tm_year;
++	data[RTC_OFFSET_YEAR] = tm->tm_year - l83_year_offset();
+@@ -169 +175 @@
+-	tm->tm_year = data[RTC_OFFSET_YEAR] & RTC_AL_YEA_MASK;
++	tm->tm_year = (data[RTC_OFFSET_YEAR] & RTC_AL_YEA_MASK) + l83_year_offset();
+@@ -205 +211 @@
+-				(tm->tm_year & RTC_AL_YEA_MASK));
++				((tm->tm_year - l83_year_offset()) & RTC_AL_YEA_MASK));
+@@ -374,4 +380,9 @@
+-	rtc->rtc_dev->range_min = RTC_TIMESTAMP_BEGIN_1900;
+-	rtc->rtc_dev->range_max = mktime64(2027, 12, 31, 23, 59, 59);
+-	rtc->rtc_dev->start_secs = mktime64(1968, 1, 2, 0, 0, 0);
+-	rtc->rtc_dev->set_start_time = true;
++	if (l83_year_offset()) {
++		rtc->rtc_dev->range_min = mktime64(1968, 1, 1, 0, 0, 0);
++		rtc->rtc_dev->range_max = mktime64(2095, 12, 31, 23, 59, 59);
++	} else {
++		rtc->rtc_dev->range_min = RTC_TIMESTAMP_BEGIN_1900;
++		rtc->rtc_dev->range_max = mktime64(2027, 12, 31, 23, 59, 59);
++		rtc->rtc_dev->start_secs = mktime64(1968, 1, 2, 0, 0, 0);
++		rtc->rtc_dev->set_start_time = true;
++	}
+--- a/drivers/usb/musb/mediatek.c
++++ b/drivers/usb/musb/mediatek.c
+@@ -120 +120,34 @@
+-	return mtk_otg_switch_set(usb_role_switch_get_drvdata(sw), role);
++	struct mtk_glue *glue = usb_role_switch_get_drvdata(sw);
++	struct musb *musb = glue->musb;
++	u8 ctl;
++	int ret;
++
++	/* Called in process context with the role switch mutex held. On L83
++	 * the second HOST request follows 100 ms of externally verified VBUS.
++	 * Keep the gadget bound so the MUSB core retains its interrupt masks. */
++	if (!of_device_is_compatible(glue->dev->of_node, "mediatek,mt6789-musb"))
++		return mtk_otg_switch_set(glue, role);
++
++	if (role == USB_ROLE_HOST && glue->role == USB_ROLE_HOST) {
++		if (musb->port1_status & USB_PORT_STAT_CONNECTION)
++			return -EBUSY;
++		musb_writeb(musb->mregs, MUSB_POWER, MUSB_POWER_ISOUPDATE | MUSB_POWER_HSENAB);
++		ctl = musb_readb(musb->mregs, MUSB_DEVCTL);
++		musb_writeb(musb->mregs, MUSB_DEVCTL, ctl & ~MUSB_DEVCTL_SESSION);
++		ret = phy_set_mode(glue->phy, PHY_MODE_INVALID);
++		if (ret)
++			return ret;
++		usleep_range(5000, 5500);
++		ctl = musb_readb(musb->mregs, MUSB_DEVCTL);
++		musb_writeb(musb->mregs, MUSB_DEVCTL, ctl | MUSB_DEVCTL_SESSION);
++		return phy_set_mode(glue->phy, PHY_MODE_USB_HOST);
++	}
++	if (role == USB_ROLE_DEVICE && glue->role == USB_ROLE_HOST) {
++		ctl = musb_readb(musb->mregs, MUSB_DEVCTL);
++		musb_writeb(musb->mregs, MUSB_DEVCTL, ctl & ~MUSB_DEVCTL_SESSION);
++		ret = phy_set_mode(glue->phy, PHY_MODE_INVALID);
++		if (ret)
++			return ret;
++		usleep_range(5000, 5500);
++	}
++	return mtk_otg_switch_set(glue, role);
+@@ -445,0 +479,7 @@
++		/* The L83 port starts as a sink. USB role changes never source
++		 * VBUS by themselves. The charger must separately authorize OTG. */
++		if (of_device_is_compatible(np, "mediatek,mt6789-musb")) {
++			glue->phy_mode = PHY_MODE_USB_DEVICE;
++			glue->role = USB_ROLE_DEVICE;
++			break;
++		}
+--- a/drivers/input/keyboard/mt6779-keypad.c
++++ b/drivers/input/keyboard/mt6779-keypad.c
+@@ -75,0 +76,4 @@
++		/* The status banks cover the entire matrix, even for a single key. */
++		if (row >= keypad->n_rows || col >= keypad->n_cols)
++			continue;
++
+--- a/drivers/iommu/mtk_iommu.c
++++ b/drivers/iommu/mtk_iommu.c
+@@ -170,0 +171 @@
++	M4U_MT6789,
+@@ -1812,0 +1814,20 @@
++/* MT6789 routes both the image processor and CAMSV through bank 2. */
++static const unsigned int mt6789_regions[][MTK_LARB_NR_MAX] = {
++	[0] = { [0] = ~0, [1] = ~0 },
++	[1] = { [4] = ~0, [7] = ~0 },
++	[2] = { [9] = ~0, [13] = ~0, [17] = ~0 },
++};
++
++static const struct mtk_iommu_plat_data mt6789_data = {
++	.m4u_plat = M4U_MT6789,
++	.flags = HAS_BCLK | HAS_SUB_COMM_2BITS | OUT_ORDER_WR_EN |
++		 WR_THROT_EN | IOVA_34_EN | MTK_IOMMU_TYPE_MM,
++	.inv_sel_reg = REG_MMU_INV_SEL_GEN2,
++	.banks_num = 1,
++	.banks_enable = {true},
++	.iova_region = mt8192_multi_dom,
++	.iova_region_nr = ARRAY_SIZE(mt6789_regions),
++	.iova_region_larb_msk = mt6789_regions,
++	.larbid_remap = {{0}, {1}, {4}, {7}, {2}, {9, 9, 20}, {14, 16}, {13, 13, 17, 17}},
++};
++
+@@ -1902,0 +1924 @@
++	{ .compatible = "mediatek,mt6789-disp-iommu", .data = &mt6789_data },
+--- a/drivers/memory/mtk-smi.c
++++ b/drivers/memory/mtk-smi.c
+@@ -578,0 +579,11 @@
++static const u8 mt6789_ostd[][SMI_LARB_PORT_NR_MAX] = {
++	[9] = { 0xa, 0x7, 0xf, 0x8, 0x1, 0x8, 0x9, 0x3, 0x3, 0x6, 0x7, 0x4, 0xa, 0x3, 0x4, 0xe, 0x1, 0x7, 0x8, 0x7, 0x7, 0x1, 0x6, 0x2, 0xf, 0x8, 0x1, 0x1, 0x1 },
++	[13] = { 0x2, 0xc, 0xc, 0x1, 0x1, 0x1, 0x6, 0x6, 0x6, 0x12, 0x6, 0x1 },
++	[17] = { 0x28, 0x14, 0x2, 0xc, 0x18, 0x4, 0x28, 0x14, 0x4, 0x4, 0x4, 0x2, 0x4, 0x2, 0x8, 0x4, 0x4 },
++};
++
++static const struct mtk_smi_larb_gen mtk_smi_larb_mt6789 = {
++	.config_port = mtk_smi_larb_config_port_gen2_general,
++	.ostd = mt6789_ostd,
++};
++
+@@ -579,0 +591 @@
++	{.compatible = "mediatek,mt6789-smi-larb", .data = &mtk_smi_larb_mt6789},
+@@ -885,0 +898,7 @@
++static const struct mtk_smi_common_plat mtk_smi_common_mt6789 = {
++	.type = MTK_SMI_GEN2,
++	.has_gals = true,
++	.bus_sel = F_MMU1_LARB(1) | F_MMU1_LARB(2) | F_MMU1_LARB(4) |
++		   F_MMU1_LARB(5) | F_MMU1_LARB(7),
++};
++
+@@ -886,0 +906,2 @@
++	{.compatible = "mediatek,mt6789-smi-common", .data = &mtk_smi_common_mt6789},
++	{.compatible = "mediatek,mt6789-smi-sub-common", .data = &mtk_smi_sub_common_mt8189},
+--- a/drivers/gpu/drm/sysfb/Kconfig
++++ b/drivers/gpu/drm/sysfb/Kconfig
+@@ -89,0 +90,8 @@
++
++config DRM_YUNLUO
++	bool "Redmi Pad L83 display"
++	depends on DRM=y && ARCH_MEDIATEK && DMA_CMA && OF
++	select DRM_GEM_DMA_HELPER
++	select DRM_KMS_HELPER
++	select DRM_PANEL
++	select DRM_CLIENT_SELECTION
+--- a/drivers/gpu/drm/sysfb/Makefile
++++ b/drivers/gpu/drm/sysfb/Makefile
+@@ -13,0 +14 @@
++obj-$(CONFIG_DRM_YUNLUO) += yunluo-display.o

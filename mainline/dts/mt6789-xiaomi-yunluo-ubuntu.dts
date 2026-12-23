@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only OR MIT
 #include "mt6789-xiaomi-yunluo.dts"
 #include <dt-bindings/clock/mediatek,mt6789-infracfg.h>
+#include <dt-bindings/phy/phy.h>
+#include <dt-bindings/pinctrl/mt65xx.h>
 #include <dt-bindings/reset/ti-syscon.h>
 
 &clk26m {
@@ -12,21 +14,7 @@
 		bootargs = "console=tty0 rdinit=/yunluo/init panic=10 loglevel=6 systemd.gpt_auto=no fstab=no fsck.mode=skip systemd.show_status=yes systemd.log_target=kmsg systemd.log_level=notice systemd.unit=graphical.target";
 	};
 
-	/* Keep top-level clock parents and VEMC at LK's boot settings. */
-	clock-ufs {
-		compatible = "fixed-clock";
-		#clock-cells = <0>;
-		clock-frequency = <192000000>;
-		clock-output-names = "ufs_ck";
-	};
-
-	clock-ufs-aes {
-		compatible = "fixed-clock";
-		#clock-cells = <0>;
-		clock-frequency = <416000000>;
-		clock-output-names = "aes_ufsfde_ck";
-	};
-
+	/* Keep VEMC at LK's boot setting. */
 	vemc: regulator-vemc {
 		compatible = "regulator-fixed";
 		regulator-name = "vemc-lk";
@@ -37,6 +25,12 @@
 	};
 
 	soc {
+		topckgen: syscon@10000000 {
+			compatible = "mediatek,mt6789-topckgen", "syscon";
+			reg = <0 0x10000000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+
 		infra: syscon@10001000 {
 			compatible = "mediatek,mt6789-infracfg-ao", "syscon", "simple-mfd";
 			reg = <0 0x10001000 0 0x1000>;
@@ -48,8 +42,100 @@
 				ti,reset-bits =
 					<0x130 15 0x134 15 0 0 (ASSERT_SET | DEASSERT_SET | STATUS_NONE)>,
 					<0x140 7 0x144 7 0 0 (ASSERT_SET | DEASSERT_SET | STATUS_NONE)>,
-					<0x150 21 0x154 21 0 0 (ASSERT_SET | DEASSERT_SET | STATUS_NONE)>;
+					<0x150 21 0x154 21 0 0 (ASSERT_SET | DEASSERT_SET | STATUS_NONE)>,
+					<0x120 0 0x124 0 0 0 (ASSERT_SET | DEASSERT_SET | STATUS_NONE)>;
 			};
+		};
+
+		pio: pinctrl@10005000 {
+			compatible = "mediatek,mt6789-pinctrl";
+			reg = <0 0x10005000 0 0x1000>,
+			      <0 0x11c30000 0 0x1000>,
+			      <0 0x11d10000 0 0x1000>,
+			      <0 0x11d40000 0 0x1000>,
+			      <0 0x11e20000 0 0x1000>,
+			      <0 0x11e60000 0 0x1000>,
+			      <0 0x11ea0000 0 0x1000>,
+			      <0 0x1000b000 0 0x1000>;
+			reg-names = "gpio", "iocfg_rb", "iocfg_bm", "iocfg_br",
+				    "iocfg_lm", "iocfg_bl", "iocfg_rt", "eint";
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pio 0 0 188>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			#address-cells = <0>;
+			interrupts = <GIC_SPI 244 IRQ_TYPE_LEVEL_HIGH>;
+
+			spi0_pins: spi0-pins {
+				pins-bus {
+					pinmux = <(MTK_PIN_NO(30) | 1)>, <(MTK_PIN_NO(31) | 1)>,
+						 <(MTK_PIN_NO(32) | 1)>, <(MTK_PIN_NO(33) | 1)>;
+					drive-strength = <2>;
+				};
+			};
+
+			ts_irq: touchscreen-irq-pins {
+				pins-irq {
+					pinmux = <(MTK_PIN_NO(8) | 0)>;
+					bias-disable;
+					input-enable;
+				};
+			};
+		};
+
+		apmixedsys: syscon@1000c000 {
+			compatible = "mediatek,mt6789-apmixedsys", "syscon";
+			reg = <0 0x1000c000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		spi0: spi@1100a000 {
+			compatible = "mediatek,mt6789-spi", "mediatek,mt6765-spi";
+			reg = <0 0x1100a000 0 0x100>;
+			interrupts = <GIC_SPI 191 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&topckgen CLK_TOP_MSDCPLL_D2>, <&topckgen CLK_TOP_SPI_SEL>,
+				 <&infra CLK_INFRA_SPI0>;
+			clock-names = "parent-clk", "sel-clk", "spi-clk";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			mediatek,pad-select = <0>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&spi0_pins>;
+
+			touchscreen@0 {
+				compatible = "novatek,nt36523";
+				reg = <0>;
+				spi-max-frequency = <15000000>;
+				/* 25/20/14 cycles of the 192 MHz SPI bus clock. */
+				spi-cs-setup-delay-ns = <131>;
+				spi-cs-hold-delay-ns = <105>;
+				spi-cs-inactive-delay-ns = <73>;
+				pinctrl-names = "default";
+				pinctrl-0 = <&ts_irq>;
+				interrupt-parent = <&pio>;
+				interrupts = <8 IRQ_TYPE_EDGE_RISING>;
+				touchscreen-size-x = <1200>;
+				touchscreen-size-y = <2000>;
+				touchscreen-inverted-x;
+				touchscreen-inverted-y;
+				/* Enabled when LK identifies a supported panel. */
+				status = "disabled";
+			};
+		};
+
+		musb: usb@11200000 {
+			compatible = "mediatek,mt6789-musb", "mediatek,mtk-musb";
+			reg = <0 0x11200000 0 0x10000>;
+			interrupts = <GIC_SPI 128 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "mc";
+			clocks = <&infra CLK_INFRA_SSUSB>, <&topckgen CLK_TOP_USB_SEL>,
+				 <&apmixedsys CLK_APMIXED_USBPLL>;
+			clock-names = "main", "mcu", "univpll";
+			assigned-clocks = <&topckgen CLK_TOP_USB_SEL>;
+			assigned-clock-parents = <&topckgen CLK_TOP_UNIVPLL_D5_D4>;
+			phys = <&u2port PHY_TYPE_USB2>;
+			dr_mode = "peripheral";
 		};
 
 		ufs@11270000 {
@@ -67,6 +153,102 @@
 			lanes-per-direction = <2>;
 			/* HCI 0x20160706 has one IRQ and an invalid LSDBS bit. */
 			mediatek,ufs-disable-mcq;
+		};
+
+		t-phy@11f40000 {
+			compatible = "mediatek,mt6789-tphy", "mediatek,generic-tphy-v2";
+			#address-cells = <1>;
+			#size-cells = <1>;
+			ranges = <0 0 0x11f40000 0x700>;
+
+			u2port: usb-phy@0 {
+				reg = <0 0x700>;
+				clocks = <&clk26m>;
+				clock-names = "ref";
+				#phy-cells = <1>;
+				mediatek,eye-vrt = <4>;
+				mediatek,eye-term = <4>;
+				mediatek,discth = <7>;
+			};
+		};
+	};
+};
+
+#include "mt6789-yunluo-radio.dtsi"
+
+/ {
+	soc {
+		performance: performance-controller@11bc10 {
+			compatible = "mediatek,mt6789-cpufreq-hw";
+			reg = <0 0x11bc10 0 0x120>, <0 0x11bd30 0 0x120>;
+			#performance-domain-cells = <1>;
+		};
+	};
+};
+
+&cpu0 { performance-domains = <&performance 0>; };
+&cpu1 { performance-domains = <&performance 0>; };
+&cpu2 { performance-domains = <&performance 0>; };
+&cpu3 { performance-domains = <&performance 0>; };
+&cpu4 { performance-domains = <&performance 0>; };
+&cpu5 { performance-domains = <&performance 0>; };
+&cpu6 { performance-domains = <&performance 1>; };
+&cpu7 { performance-domains = <&performance 1>; };
+
+#include "mt6789-yunluo-gpu.dtsi"
+
+#include "mt6789-yunluo-thermal.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
+&pio {
+	hall_pin: hall-pins {
+		pins-hall {
+			pinmux = <(MTK_PIN_NO(5) | 0)>;
+			bias-pull-up;
+			input-enable;
+		};
+	};
+};
+
+/ {
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&hall_pin>;
+		hall_key {
+			label = "hall_key";
+			gpios = <&pio 5 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_LID>;
+			debounce-interval = <20>;
+			wakeup-source;
+		};
+	};
+};
+
+/ {
+	soc {
+		impc: clock-controller@1101b000 {
+			compatible = "mediatek,mt6789-imp-iic-wrap-c", "syscon";
+			reg = <0 0x1101b000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+		i2c@1101a000 {
+			compatible = "mediatek,mt6789-i2c";
+			reg = <0 0x1101a000 0 0x1000>, <0 0x10217480 0 0x80>;
+			interrupts = <GIC_SPI 150 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&impc CLK_IMPC_I2C6>, <&infra CLK_INFRA_AP_DMA>;
+			clock-names = "main", "dma";
+			clock-div = <1>;
+			clock-frequency = <100000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			backlight@11 {
+				compatible = "xiaomi,yunluo-ktz8866", "kinetic,ktz8866";
+				reg = <0x11>;
+			};
 		};
 	};
 };

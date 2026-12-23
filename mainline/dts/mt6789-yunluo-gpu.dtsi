@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+/* The 5.10 working table for the matching L83 AVS bin has 38 levels.
+ * Other bins keep the original 13 sign-off levels. VSRAM stays at 750 mV. */
+&mt6366_regs {
+	vgpu: vgpu {
+		regulator-name = "vgpu";
+		regulator-min-microvolt = <575000>;
+		regulator-max-microvolt = <725000>;
+		regulator-ramp-delay = <4000>;
+		regulator-enable-ramp-delay = <200>;
+	};
+	vsram_gpu: vsram-gpu {
+		regulator-name = "vsram_gpu";
+		regulator-min-microvolt = <750000>;
+		regulator-max-microvolt = <750000>;
+		regulator-enable-ramp-delay = <240>;
+	};
+};
+
+&spm {
+	power-domain@2 {
+		reg = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		#power-domain-cells = <0>;
+		power-domain@3 {
+			reg = <3>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			#power-domain-cells = <0>;
+			mediatek,infracfg = <&infra>;
+			clocks = <&topckgen CLK_TOP_MFG_REF>;
+			clock-names = "mfg";
+			power-domain@4 {
+				reg = <4>;
+				#power-domain-cells = <0>;
+			};
+			power-domain@5 {
+				reg = <5>;
+				#power-domain-cells = <0>;
+			};
+		};
+	};
+};
+
+/ {
+	soc {
+		gpu@13000000 {
+			compatible = "mediatek,mt6789-mali", "arm,mali-valhall-jm";
+			reg = <0 0x13000000 0 0x4000>, <0 0x13fbf000 0 0x1000>,
+			      <0 0x11c105c0 0 0x0c>;
+			interrupts = <GIC_SPI 396 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 397 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 398 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "gpu", "mmu", "job";
+			clocks = <&topckgen CLK_TOP_MFG>, <&topckgen CLK_TOP_MFG_REF>,
+				 <&apmixedsys CLK_APMIXED_MFGPLL>;
+			clock-names = "core", "ref", "pll";
+			mali-supply = <&vgpu>;
+			sram-supply = <&vsram_gpu>;
+			power-domains = <&spm 2>, <&spm 3>, <&spm 4>, <&spm 5>;
+			power-domain-names = "core0", "core1", "core2", "core3";
+			operating-points-v2 = <&gpu_opp>;
+			#cooling-cells = <2>;
+		};
+	};
+
+	gpu_opp: opp-table-gpu {
+		compatible = "operating-points-v2";
+		opp-390000000 {
+			opp-hz = /bits/ 64 <390000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <675000>;
+			opp-microvolt-l83 = <575000>;
+		};
+		opp-415000000 {
+			opp-hz = /bits/ 64 <415000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <681250>;
+			opp-microvolt-l83 = <581250>;
+		};
+		opp-441000000 {
+			opp-hz = /bits/ 64 <441000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <681250>;
+			opp-microvolt-l83 = <587500>;
+		};
+		opp-467000000 {
+			opp-hz = /bits/ 64 <467000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <681250>;
+			opp-microvolt-l83 = <587500>;
+		};
+		opp-493000000 {
+			opp-hz = /bits/ 64 <493000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <687500>;
+			opp-microvolt-l83 = <593750>;
+		};
+		opp-519000000 {
+			opp-hz = /bits/ 64 <519000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <687500>;
+			opp-microvolt-l83 = <600000>;
+		};
+		opp-545000000 {
+			opp-hz = /bits/ 64 <545000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <687500>;
+			opp-microvolt-l83 = <600000>;
+		};
+		opp-570000000 {
+			opp-hz = /bits/ 64 <570000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <693750>;
+			opp-microvolt-l83 = <606250>;
+		};
+		opp-596000000 {
+			opp-hz = /bits/ 64 <596000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <693750>;
+			opp-microvolt-l83 = <612500>;
+		};
+		opp-622000000 {
+			opp-hz = /bits/ 64 <622000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <693750>;
+			opp-microvolt-l83 = <612500>;
+		};
+		opp-648000000 {
+			opp-hz = /bits/ 64 <648000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <700000>;
+			opp-microvolt-l83 = <618750>;
+		};
+		opp-674000000 {
+			opp-hz = /bits/ 64 <674000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <700000>;
+			opp-microvolt-l83 = <625000>;
+		};
+		opp-700000000 {
+			opp-hz = /bits/ 64 <700000000>;
+			opp-supported-hw = <3>;
+			opp-microvolt = <700000>;
+			opp-microvolt-l83 = <625000>;
+		};
+		opp-711000000 {
+			opp-hz = /bits/ 64 <711000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <631250>;
+		};
+		opp-722000000 {
+			opp-hz = /bits/ 64 <722000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <637500>;
+		};
+		opp-733000000 {
+			opp-hz = /bits/ 64 <733000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <637500>;
+		};
+		opp-745000000 {
+			opp-hz = /bits/ 64 <745000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <643750>;
+		};
+		opp-756000000 {
+			opp-hz = /bits/ 64 <756000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <643750>;
+		};
+		opp-767000000 {
+			opp-hz = /bits/ 64 <767000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <650000>;
+		};
+		opp-778000000 {
+			opp-hz = /bits/ 64 <778000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <650000>;
+		};
+		opp-790000000 {
+			opp-hz = /bits/ 64 <790000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <656250>;
+		};
+		opp-801000000 {
+			opp-hz = /bits/ 64 <801000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <662500>;
+		};
+		opp-812000000 {
+			opp-hz = /bits/ 64 <812000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <662500>;
+		};
+		opp-823000000 {
+			opp-hz = /bits/ 64 <823000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <668750>;
+		};
+		opp-835000000 {
+			opp-hz = /bits/ 64 <835000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <668750>;
+		};
+		opp-846000000 {
+			opp-hz = /bits/ 64 <846000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <675000>;
+		};
+		opp-857000000 {
+			opp-hz = /bits/ 64 <857000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <675000>;
+		};
+		opp-868000000 {
+			opp-hz = /bits/ 64 <868000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <681250>;
+		};
+		opp-880000000 {
+			opp-hz = /bits/ 64 <880000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <681250>;
+		};
+		opp-893000000 {
+			opp-hz = /bits/ 64 <893000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <687500>;
+		};
+		opp-907000000 {
+			opp-hz = /bits/ 64 <907000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <693750>;
+		};
+		opp-921000000 {
+			opp-hz = /bits/ 64 <921000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <700000>;
+		};
+		opp-935000000 {
+			opp-hz = /bits/ 64 <935000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <700000>;
+		};
+		opp-948000000 {
+			opp-hz = /bits/ 64 <948000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <706250>;
+		};
+		opp-962000000 {
+			opp-hz = /bits/ 64 <962000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <712500>;
+		};
+		opp-976000000 {
+			opp-hz = /bits/ 64 <976000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <712500>;
+		};
+		opp-990000000 {
+			opp-hz = /bits/ 64 <990000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <718750>;
+		};
+		opp-1003000000 {
+			opp-hz = /bits/ 64 <1003000000>;
+			opp-supported-hw = <2>;
+			opp-microvolt-l83 = <725000>;
+		};
+	};
+};

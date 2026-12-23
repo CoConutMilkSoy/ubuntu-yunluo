@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include <dt-bindings/memory/mtk-memory-port.h>
+
+&mt6366_regs {
+	cam_io: vsim1 {
+		regulator-name = "vsim1";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+	};
+	cam_d: vrf12 {
+		regulator-name = "vrf12";
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <1200000>;
+	};
+	cam_af: vibr {
+		regulator-name = "vibr";
+		regulator-min-microvolt = <2800000>;
+		regulator-max-microvolt = <2800000>;
+	};
+};
+
+/* DISP stays on for the bootloader scanout. Do not cycle its domain. */
+&spm {
+	power-domain@6 {
+		reg = <6>;
+		#power-domain-cells = <0>;
+		mediatek,infracfg = <&infra>;
+		clocks = <&topckgen CLK_TOP_IMG1>;
+		clock-names = "isp";
+	};
+	power-domain@c {
+		reg = <12>;
+		#power-domain-cells = <0>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		mediatek,infracfg = <&infra>;
+		clocks = <&topckgen CLK_TOP_CAM>;
+		clock-names = "cam";
+		power-domain@e {
+			reg = <14>;
+			#power-domain-cells = <0>;
+		};
+	};
+};
+
+&pio {
+	camera_mclk: camera-mclk-pins {
+		pins {
+			pinmux = <(MTK_PIN_NO(126) | 1)>, <(MTK_PIN_NO(127) | 1)>;
+			drive-strength = <4>;
+		};
+	};
+};
+
+/ {
+	camera-sensors {
+		compatible = "xiaomi,yunluo-camera-sensors";
+		i2c-buses = <&cci8>, <&cci4>;
+		reset-gpios = <&pio 18 GPIO_ACTIVE_LOW>, <&pio 16 GPIO_ACTIVE_LOW>;
+		avdd-gpios = <&pio 0 GPIO_ACTIVE_HIGH>, <&pio 158 GPIO_ACTIVE_HIGH>;
+		dvdd-gpios = <&pio 159 GPIO_ACTIVE_HIGH>;
+		vio-supply = <&cam_io>;
+		vcore-supply = <&cam_d>;
+		vaf-supply = <&cam_af>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&camera_mclk>;
+		clocks = <&topckgen CLK_TOP_CAMTG2>, <&topckgen CLK_TOP_CAMTG>;
+		clock-names = "rear", "front";
+		assigned-clocks = <&topckgen CLK_TOP_CAMTG2>, <&topckgen CLK_TOP_CAMTG>;
+		assigned-clock-parents = <&topckgen CLK_TOP_CAM24>, <&topckgen CLK_TOP_CAM24>;
+	};
+
+	soc {
+		impen: clock-controller@11eb4000 {
+			compatible = "mediatek,mt6789-impen-clock", "syscon";
+			reg = <0 0x11eb4000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+		cci4: i2c@11eb1000 {
+			compatible = "mediatek,mt6789-i2c";
+			reg = <0 0x11eb1000 0 0x1000>, <0 0x10217300 0 0x80>;
+			interrupts = <GIC_SPI 148 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&impen 0>, <&infra CLK_INFRA_AP_DMA>;
+			clock-names = "main", "dma";
+			clock-div = <1>;
+			clock-frequency = <400000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+		};
+		cci8: i2c@11eb2000 {
+			compatible = "mediatek,mt6789-i2c";
+			reg = <0 0x11eb2000 0 0x1000>, <0 0x10217600 0 0x80>;
+			interrupts = <GIC_SPI 152 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&impen 1>, <&infra CLK_INFRA_AP_DMA>;
+			clock-names = "main", "dma";
+			clock-div = <1>;
+			clock-frequency = <400000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+		};
+		camclk: clock-controller@1a000000 {
+			compatible = "mediatek,mt6789-cam-clock", "syscon";
+			reg = <0 0x1a000000 0 0x1000>;
+			#clock-cells = <1>;
+			power-domains = <&spm 12>;
+			assigned-clocks = <&topckgen CLK_TOP_CAM>;
+			assigned-clock-parents = <&topckgen CLK_TOP_UNIVPLL_D6>;
+		};
+		imgclk: clock-controller@15020000 {
+			compatible = "mediatek,mt6789-img-clock", "syscon";
+			reg = <0 0x15020000 0 0x1000>;
+			#clock-cells = <1>;
+			power-domains = <&spm 6>;
+			assigned-clocks = <&topckgen CLK_TOP_IMG1>;
+			assigned-clock-parents = <&topckgen CLK_TOP_UNIVPLL_D6>;
+		};
+		rawbclk: clock-controller@1a06f000 {
+			compatible = "mediatek,mt6789-rawb-clock", "syscon";
+			reg = <0 0x1a06f000 0 0x1000>;
+			#clock-cells = <1>;
+			power-domains = <&spm 14>;
+		};
+		smiclk: clock-controller@14000000 {
+			compatible = "mediatek,mt6789-smi-clock", "syscon";
+			reg = <0 0x14000000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+		smimm: smi@14002000 {
+			compatible = "mediatek,mt6789-smi-common";
+			reg = <0 0x14002000 0 0x1000>;
+			clocks = <&smiclk 0>, <&smiclk 1>, <&smiclk 2>, <&smiclk 3>;
+			clock-names = "apb", "smi", "gals0", "gals1";
+		};
+		smicam: smi@1a00d000 {
+			compatible = "mediatek,mt6789-smi-sub-common";
+			reg = <0 0x1a00d000 0 0x1000>;
+			clocks = <&camclk 0>, <&camclk 2>, <&camclk 8>;
+			clock-names = "apb", "smi", "gals0";
+			power-domains = <&spm 12>;
+			mediatek,smi = <&smimm>;
+		};
+		smiimg: smi@1502f000 {
+			compatible = "mediatek,mt6789-smi-sub-common";
+			reg = <0 0x1502f000 0 0x1000>;
+			clocks = <&imgclk 0>, <&imgclk 1>, <&imgclk 3>;
+			clock-names = "apb", "smi", "gals0";
+			power-domains = <&spm 6>;
+			mediatek,smi = <&smimm>;
+		};
+		smi9: smi@1502e000 {
+			compatible = "mediatek,mt6789-smi-larb";
+			reg = <0 0x1502e000 0 0x1000>;
+			clocks = <&imgclk 0>, <&imgclk 0>;
+			clock-names = "apb", "smi";
+			power-domains = <&spm 6>;
+			mediatek,smi = <&smiimg>;
+			mediatek,larb-id = <9>;
+		};
+		smi13: smi@1a001000 {
+			compatible = "mediatek,mt6789-smi-larb";
+			reg = <0 0x1a001000 0 0x1000>;
+			clocks = <&camclk 0>, <&camclk 0>;
+			clock-names = "apb", "smi";
+			power-domains = <&spm 12>;
+			mediatek,smi = <&smicam>;
+			mediatek,larb-id = <13>;
+		};
+		smi17: smi@1a010000 {
+			compatible = "mediatek,mt6789-smi-larb";
+			reg = <0 0x1a010000 0 0x1000>;
+			clocks = <&rawbclk 0>, <&rawbclk 1>;
+			clock-names = "apb", "smi";
+			power-domains = <&spm 14>;
+			mediatek,smi = <&smicam>;
+			mediatek,larb-id = <17>;
+		};
+		cam_m4u: iommu@14016000 {
+			compatible = "mediatek,mt6789-disp-iommu";
+			reg = <0 0x14016000 0 0x1000>;
+			interrupts = <GIC_SPI 303 IRQ_TYPE_LEVEL_HIGH>;
+			mediatek,larbs = <&smi9 &smi13 &smi17>;
+			clocks = <&smiclk 3>;
+			clock-names = "bclk";
+			#iommu-cells = <1>;
+		};
+		camsv: camera@1a094000 {
+			compatible = "xiaomi,yunluo-camsv4";
+			reg = <0 0x1a094000 0 0x1000>, <0 0x1a004000 0 0x4000>,
+			      <0 0x11c80000 0 0x10000>;
+			power-domains = <&spm 12>;
+			mediatek,larbs = <&smi17>, <&smi13>;
+			iommus = <&cam_m4u MTK_M4U_ID(13, 6)>, <&cam_m4u MTK_M4U_ID(13, 7)>,
+				 <&cam_m4u MTK_M4U_ID(13, 8)>;
+			clocks = <&camclk 0>, <&camclk 1>, <&camclk 2>, <&camclk 3>,
+				 <&camclk 4>, <&camclk 5>, <&camclk 6>, <&camclk 7>,
+				 <&camclk 8>, <&rawbclk 2>, <&topckgen CLK_TOP_SENINF>,
+				 <&topckgen CLK_TOP_SENINF1>;
+			assigned-clocks = <&topckgen CLK_TOP_SENINF>, <&topckgen CLK_TOP_SENINF1>;
+			assigned-clock-parents = <&topckgen CLK_TOP_UNIVPLL_D4_D2>,
+						 <&topckgen CLK_TOP_UNIVPLL_D4_D2>;
+		};
+		dip: isp@15021000 {
+			compatible = "xiaomi,yunluo-dip";
+			reg = <0 0x15021000 0 0xc000>;
+			power-domains = <&spm 6>;
+			clocks = <&imgclk 0>, <&imgclk 1>, <&imgclk 2>, <&imgclk 3>;
+			mediatek,larbs = <&smi9>;
+			iommus = <&cam_m4u MTK_M4U_ID(9, 0)>,
+				 <&cam_m4u MTK_M4U_ID(9, 1)>,
+				 <&cam_m4u MTK_M4U_ID(9, 2)>,
+				 <&cam_m4u MTK_M4U_ID(9, 3)>,
+				 <&cam_m4u MTK_M4U_ID(9, 4)>,
+				 <&cam_m4u MTK_M4U_ID(9, 5)>,
+				 <&cam_m4u MTK_M4U_ID(9, 6)>,
+				 <&cam_m4u MTK_M4U_ID(9, 7)>,
+				 <&cam_m4u MTK_M4U_ID(9, 8)>,
+				 <&cam_m4u MTK_M4U_ID(9, 9)>,
+				 <&cam_m4u MTK_M4U_ID(9, 10)>,
+				 <&cam_m4u MTK_M4U_ID(9, 11)>,
+				 <&cam_m4u MTK_M4U_ID(9, 12)>,
+				 <&cam_m4u MTK_M4U_ID(9, 13)>,
+				 <&cam_m4u MTK_M4U_ID(9, 14)>;
+		};
+	};
+};

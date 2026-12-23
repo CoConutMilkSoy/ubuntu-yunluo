@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* L83 MTKAIF internal playback and stereo capture, based on MT6789 5.10. */
+&spm {
+	power-domain@b {
+		reg = <11>;
+		clocks = <&topckgen CLK_TOP_AUD_INTBUS>, <&infra CLK_INFRA_AUDIO_26M>,
+			 <&infra CLK_INFRA_AUDIO>;
+		clock-names = "audio", "audio1", "audio2";
+		mediatek,infracfg = <&infra>;
+		#power-domain-cells = <0>;
+	};
+};
+
+&mt6366_regs {
+	vaud28: vaud28 {
+		regulator-name = "vaud28";
+		regulator-min-microvolt = <2800000>;
+		regulator-max-microvolt = <2800000>;
+	};
+};
+
+&pmic {
+	pmic_efuse: efuse {
+		compatible = "mediatek,mt6358-efuse";
+	};
+	audio-codec {
+		compatible = "mediatek,mt6366-sound", "mediatek,mt6358-sound";
+		mediatek,dmic-mode = <0>;
+		mediatek,mic-type = <1>;
+		io-channels = <&pmic_adc MT6358_AUXADC_HPOFS_CAL>;
+		io-channel-names = "pmic_hpofs_cal";
+		nvmem = <&pmic_efuse>;
+		nvmem-names = "pmic-hp-efuse";
+		reg_vaud28-supply = <&vaud28>;
+	};
+};
+
+&pio {
+	audio_i2c3: audio-i2c3-pins {
+		pins-bus {
+			pinmux = <(MTK_PIN_NO(137) | 1)>, <(MTK_PIN_NO(136) | 1)>;
+			bias-pull-up;
+		};
+	};
+
+	aud_clk_mosi_off: aud_clk_mosi_off {
+		pins-dat0 {
+			pinmux = <(MTK_PIN_NO(169) | 0)>;
+			input-enable;
+			bias-pull-down;
+		};
+	};
+	aud_clk_mosi_on: aud_clk_mosi_on {
+		pins-dat0 {
+			pinmux = <(MTK_PIN_NO(169) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+	aud_clk_miso_off: aud_clk_miso_off {
+		pins-dat0 {
+			pinmux = <(MTK_PIN_NO(173) | 0)>;
+			input-enable;
+			bias-pull-down;
+		};
+	};
+	aud_clk_miso_on: aud_clk_miso_on {
+		pins-dat0 {
+			pinmux = <(MTK_PIN_NO(173) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+	aud_dat_mosi_off: aud_dat_mosi_off {
+		pins-dat0 {
+			pinmux = <(MTK_PIN_NO(171) | 0)>;
+			input-enable;
+			bias-pull-down;
+		};
+		pins-dat1 {
+			pinmux = <(MTK_PIN_NO(172) | 0)>;
+			input-enable;
+			bias-pull-down;
+		};
+	};
+	aud_dat_mosi_on: aud_dat_mosi_on {
+		pins-dat0 {
+			pinmux = <(MTK_PIN_NO(171) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+		pins-dat1 {
+			pinmux = <(MTK_PIN_NO(172) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+	aud_dat_miso0_off: aud_dat_miso0_off {
+		pins-dat1 {
+			pinmux = <(MTK_PIN_NO(175) | 0)>;
+			input-enable;
+			bias-pull-down;
+		};
+	};
+	aud_dat_miso0_on: aud_dat_miso0_on {
+		pins-dat1 {
+			pinmux = <(MTK_PIN_NO(175) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+	aud_dat_miso1_off: aud_dat_miso1_off {
+		pins-dat1 {
+			pinmux = <(MTK_PIN_NO(176) | 0)>;
+			input-enable;
+			bias-disable;
+		};
+	};
+	aud_dat_miso1_on: aud_dat_miso1_on {
+		pins-dat1 {
+			pinmux = <(MTK_PIN_NO(176) | 1)>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+};
+
+/ {
+	afe_clk: syscon@11210000 {
+		compatible = "mediatek,mt6789-afe", "syscon";
+		power-domains = <&spm 11>;
+		reg = <0 0x11210000 0 0x1000>;
+		#clock-cells = <1>;
+	};
+
+	soc {
+		afe: audio@11210000 {
+			compatible = "mediatek,mt6789-sound";
+			reg = <0 0x11210000 0 0x2000>;
+			interrupts = <GIC_SPI 234 IRQ_TYPE_LEVEL_HIGH>;
+			topckgen = <&topckgen>;
+			apmixedsys = <&apmixedsys>;
+			infracfg = <&infra>;
+			power-domains = <&spm 11>;
+			clocks = <&afe_clk CLK_AFE_AFE>,
+				 <&afe_clk CLK_AFE_DAC>,
+				 <&afe_clk CLK_AFE_DAC_PREDIS>,
+				 <&afe_clk CLK_AFE_ADC>,
+				 <&afe_clk CLK_AFE_22M>,
+				 <&afe_clk CLK_AFE_24M>,
+				 <&afe_clk CLK_AFE_APLL_TUNER>,
+				 <&afe_clk CLK_AFE_APLL2_TUNER>,
+				 <&afe_clk CLK_AFE_TML>,
+				 <&afe_clk CLK_AFE_NLE>,
+				 <&afe_clk CLK_AFE_DAC_HIRES>,
+				 <&afe_clk CLK_AFE_ADC_HIRES>,
+				 <&afe_clk CLK_AFE_ADC_HIRES_TML>,
+				 <&afe_clk CLK_AFE_I2S1_BCLK>,
+				 <&afe_clk CLK_AFE_I2S2_BCLK>,
+				 <&afe_clk CLK_AFE_I2S3_BCLK>,
+				 <&afe_clk CLK_AFE_I2S4_BCLK>,
+				 <&afe_clk CLK_AFE_GENERAL3_ASRC>,
+				 <&afe_clk CLK_AFE_GENERAL1_ASRC>,
+				 <&afe_clk CLK_AFE_GENERAL2_ASRC>,
+				 <&infra CLK_INFRA_AUDIO>,
+				 <&infra CLK_INFRA_AUDIO_26M>,
+				 <&apmixedsys CLK_APMIXED_APLL1>,
+				 <&apmixedsys CLK_APMIXED_APLL2>,
+				 <&topckgen CLK_TOP_AUDIO>,
+				 <&topckgen CLK_TOP_AUD_INTBUS>,
+				 <&topckgen CLK_TOP_MAINPLL_D4_D4>,
+				 <&topckgen CLK_TOP_AUD_1>,
+				 <&apmixedsys CLK_APMIXED_APLL1>,
+				 <&topckgen CLK_TOP_AUD_2>,
+				 <&apmixedsys CLK_APMIXED_APLL2>,
+				 <&topckgen CLK_TOP_AUD_ENGEN1>,
+				 <&topckgen CLK_TOP_APLL1_D4>,
+				 <&topckgen CLK_TOP_APLL1_D8>,
+				 <&topckgen CLK_TOP_AUD_ENGEN2>,
+				 <&topckgen CLK_TOP_APLL2_D4>,
+				 <&topckgen CLK_TOP_APLL2_D8>,
+				 <&topckgen CLK_TOP_AUDIO_H>,
+				 <&clk26m>;
+			clock-names = "aud_afe_clk",
+				      "aud_dac_clk",
+				      "aud_dac_predis_clk",
+				      "aud_adc_clk",
+				      "aud_apll22m_clk",
+				      "aud_apll24m_clk",
+				      "aud_apll1_tuner_clk",
+				      "aud_apll2_tuner_clk",
+				      "aud_tml_clk",
+				      "aud_nle",
+				      "aud_dac_hires_clk",
+				      "aud_adc_hires_clk",
+				      "aud_adc_hires_tml",
+				      "aud_i2s1_bclk",
+				      "aud_i2s2_bclk",
+				      "aud_i2s3_bclk",
+				      "aud_i2s4_bclk",
+				      "aud_general3_asrc",
+				      "aud_general1_asrc",
+				      "aud_general2_asrc",
+				      "aud_infra_clk",
+				      "aud_infra_26m_clk",
+				      "aud_clk_apmixed_apll1",
+				      "aud_clk_apmixed_apll2",
+				      "top_mux_audio",
+				      "top_mux_audio_int",
+				      "top_mainpll_d4_d4",
+				      "top_mux_aud_1",
+				      "top_apll1_ck",
+				      "top_mux_aud_2",
+				      "top_apll2_ck",
+				      "top_mux_aud_eng1",
+				      "top_apll1_d4",
+				      "top_apll1_d8",
+				      "top_mux_aud_eng2",
+				      "top_apll2_d4",
+				      "top_apll2_d8",
+				      "top_mux_audio_h",
+				      "top_clk26m_clk";
+			pinctrl-names = "aud_clk_mosi_off",
+					"aud_clk_mosi_on",
+					"aud_clk_miso_off",
+					"aud_clk_miso_on",
+					"aud_dat_mosi_off",
+					"aud_dat_mosi_on",
+					"aud_dat_miso0_off",
+					"aud_dat_miso0_on",
+					"aud_dat_miso1_off",
+					"aud_dat_miso1_on";
+			pinctrl-0 = <&aud_clk_mosi_off>;
+			pinctrl-1 = <&aud_clk_mosi_on>;
+			pinctrl-2 = <&aud_clk_miso_off>;
+			pinctrl-3 = <&aud_clk_miso_on>;
+			pinctrl-4 = <&aud_dat_mosi_off>;
+			pinctrl-5 = <&aud_dat_mosi_on>;
+			pinctrl-6 = <&aud_dat_miso0_off>;
+			pinctrl-7 = <&aud_dat_miso0_on>;
+			pinctrl-8 = <&aud_dat_miso1_off>;
+			pinctrl-9 = <&aud_dat_miso1_on>;
+		};
+		audio-sram@11212000 {
+			compatible = "mediatek,audio_sram";
+			reg = <0 0x11212000 0 0xd000>;
+			prefer_mode = <0>;
+			mode_size = <0x9c00 0xd000>;
+			block_size = <0x1000>;
+		};
+		impn: clock-controller@11f01000 {
+			compatible = "mediatek,mt6789-imp-iic-wrap-n", "syscon";
+			reg = <0 0x11f01000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+		i2c@11015000 {
+			pinctrl-names = "default";
+			pinctrl-0 = <&audio_i2c3>;
+			compatible = "mediatek,mt6789-i2c";
+			reg = <0 0x11015000 0 0x1000>, <0 0x10217280 0 0x80>;
+			interrupts = <GIC_SPI 147 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&impc CLK_IMPC_I2C3>, <&infra CLK_INFRA_AP_DMA>;
+			clock-names = "main", "dma";
+			clock-div = <1>;
+			clock-frequency = <400000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			amplifier@28 {
+				compatible = "si,sia81xx-i2c";
+				reg = <0x28>;
+				si,sipa-dev = <&amp0>;
+			};
+			amplifier@29 {
+				compatible = "si,sia81xx-i2c";
+				reg = <0x29>;
+				si,sipa-dev = <&amp1>;
+			};
+		};
+		i2c@11f00000 {
+			compatible = "mediatek,mt6789-i2c";
+			reg = <0 0x11f00000 0 0x1000>, <0 0x10217500 0 0x80>;
+			interrupts = <GIC_SPI 151 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&impn 0>, <&infra CLK_INFRA_AP_DMA>;
+			clock-names = "main", "dma";
+			clock-div = <1>;
+			clock-frequency = <400000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			amplifier@28 {
+				compatible = "si,sia81xx-i2c";
+				reg = <0x28>;
+				si,sipa-dev = <&amp2>;
+			};
+			amplifier@29 {
+				compatible = "si,sia81xx-i2c";
+				reg = <0x29>;
+				si,sipa-dev = <&amp3>;
+			};
+		};
+	};
+	sound {
+		compatible = "mediatek,mt6789-mt6366-sound";
+		mediatek,platform = <&afe>;
+		si,sia81xx-max-num = <4>;
+		si,sia81xx-aux-devs = <&amp0>, <&amp1>, <&amp2>, <&amp3>;
+		si,sia81xx-aux-devs-prefix = "SpkrLeft One", "SpkrLeft Two", "SpkrRight One", "SpkrRight Two";
+		mediatek,speaker-codec {};
+	};
+	amp0: speaker-amp-0 {
+		compatible = "si,sia81xx";
+		si,si_pa_type = "sia81x9";
+		si,si_pa_disable_pin = <1>;
+		channel_num = <0>;
+		owi_mode = <1>;
+	};
+	amp1: speaker-amp-1 {
+		compatible = "si,sia81xx";
+		si,si_pa_type = "sia81x9";
+		si,si_pa_disable_pin = <1>;
+		channel_num = <1>;
+		owi_mode = <1>;
+	};
+	amp2: speaker-amp-2 {
+		compatible = "si,sia81xx";
+		si,si_pa_type = "sia81x9";
+		si,si_pa_disable_pin = <1>;
+		channel_num = <2>;
+		owi_mode = <1>;
+	};
+	amp3: speaker-amp-3 {
+		compatible = "si,sia81xx";
+		si,si_pa_type = "sia81x9";
+		si,si_pa_disable_pin = <1>;
+		channel_num = <3>;
+		owi_mode = <1>;
+	};
+};

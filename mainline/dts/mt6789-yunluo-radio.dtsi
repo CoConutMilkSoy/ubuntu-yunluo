@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+/* Register order and IRQ assignments follow the MT6789 CONSYS/AXI drivers. */
+/ {
+	soc {
+		syscon@10006000 {
+			compatible = "mediatek,mt6789-scpsys", "syscon", "simple-mfd";
+			reg = <0 0x10006000 0 0x1000>;
+
+			spm: power-controller {
+				compatible = "mediatek,mt6789-power-controller";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				#power-domain-cells = <1>;
+				power-domain@1 {
+					reg = <1>;
+					mediatek,infracfg = <&infra>;
+					#power-domain-cells = <0>;
+				};
+			};
+		};
+
+		pwrap@10026000 {
+			compatible = "mediatek,mt6789-pwrap";
+			reg = <0 0x10026000 0 0x1000>;
+			reg-names = "pwrap";
+			interrupts = <GIC_SPI 252 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&infra CLK_INFRA_PMIC_AP>, <&infra CLK_INFRA_PMIC_TMR>;
+			clock-names = "spi", "wrap";
+
+			pmic: pmic {
+				compatible = "mediatek,mt6366", "mediatek,mt6358";
+				interrupt-parent = <&pio>;
+				interrupts = <137 IRQ_TYPE_LEVEL_HIGH>;
+				interrupt-controller;
+				#interrupt-cells = <2>;
+				#address-cells = <0>;
+
+				mt6366_regs: regulators {
+					compatible = "mediatek,mt6358-regulator";
+					vcn18: vcn18 {
+						regulator-name = "vcn18";
+						regulator-min-microvolt = <1800000>;
+						regulator-max-microvolt = <1800000>;
+					};
+					vcn28: vcn28 {
+						regulator-name = "vcn28";
+						regulator-min-microvolt = <2800000>;
+						regulator-max-microvolt = <2800000>;
+					};
+					vcn33: vcn33 {
+						regulator-name = "vcn33";
+						regulator-min-microvolt = <3300000>;
+						regulator-max-microvolt = <3500000>;
+					};
+				};
+			};
+		};
+
+		btif@1100c000 {
+			compatible = "mediatek,btif";
+			reg = <0 0x1100c000 0 0x1000>, <0 0x10217b00 0 0x80>,
+			      <0 0x10217b80 0 0x80>;
+			interrupts = <GIC_SPI 190 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 184 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 185 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&infra CLK_INFRA_BTIF>, <&infra CLK_INFRA_AP_DMA>;
+			clock-names = "btifc", "apdmac";
+		};
+
+		/* Enable only after validating both no-map regions passed by LK. */
+		wifi@18000000 {
+			compatible = "mediatek,wifi";
+			reg = <0 0x18000000 0 0x100000>;
+			interrupts = <GIC_SPI 409 IRQ_TYPE_LEVEL_HIGH>;
+			emi-size = <0x600000>;
+			status = "disabled";
+		};
+
+		consys@18002000 {
+			compatible = "mediatek,mt6789-consys";
+			reg = <0 0x18002000 0 0x1000>, <0 0x10007000 0 0x100>,
+			      <0 0x10001000 0 0x1000>, <0 0x10006000 0 0x1000>,
+			      <0 0x18007000 0 0x1000>, <0 0x180b1000 0 0x1000>,
+			      <0 0x180a3000 0 0x1000>, <0 0x180a5000 0 0x800>,
+			      <0 0x180c1000 0 0x1000>, <0 0x18004000 0 0x1000>,
+			      <0 0x1024c000 0 0x40>, <0 0x10003000 0 0x1000>;
+			interrupts = <GIC_SPI 410 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 111 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 411 IRQ_TYPE_LEVEL_HIGH>;
+			power-domains = <&spm 1>;
+			clocks = <&infra CLK_INFRA_CCIF4_AP>;
+			clock-names = "ccif";
+			pmic = <&pmic>;
+			vcn18-supply = <&vcn18>;
+			vcn28-supply = <&vcn28>;
+			vcn33_bt-supply = <&vcn33>;
+			vcn33_wifi-supply = <&vcn33>;
+			status = "disabled";
+		};
+	};
+};

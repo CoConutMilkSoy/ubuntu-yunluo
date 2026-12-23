@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+/ {
+	soc {
+		lvts: thermal-sensor@1100b000 {
+			compatible = "mediatek,mt6789-lvts";
+			#thermal-sensor-cells = <1>;
+			reg = <0 0x1100b000 0 0x1000>;
+			interrupts = <GIC_SPI 201 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&infra CLK_INFRA_THERM>;
+			resets = <&infra_rst 3>;
+			status = "disabled"; /* Requires the two LVTS cells from LK. */
+		};
+	};
+
+	thermal-zones {
+		cpu-little1 {
+			thermal-sensors = <&lvts 1>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		cpu-little2 {
+			thermal-sensors = <&lvts 2>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		cpu-little3 {
+			thermal-sensors = <&lvts 3>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		cpu-little4 {
+			thermal-sensors = <&lvts 4>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		cpu-big1 {
+			thermal-sensors = <&lvts 5>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		cpu-big2 {
+			thermal-sensors = <&lvts 6>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		cpu-big3 {
+			thermal-sensors = <&lvts 7>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		cpu-big4 {
+			thermal-sensors = <&lvts 8>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		gpu2 {
+			thermal-sensors = <&lvts 9>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		gpu1 {
+			thermal-sensors = <&lvts 10>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		soc1 {
+			thermal-sensors = <&lvts 11>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		soc2 {
+			thermal-sensors = <&lvts 12>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+		md {
+			thermal-sensors = <&lvts 13>;
+			polling-delay = <1000>;
+			polling-delay-passive = <250>;
+			trips {
+				critical {
+					temperature = <105000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+		};
+	};
+};
