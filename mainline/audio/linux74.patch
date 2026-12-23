@@ -1,0 +1,1812 @@
+--- a/codecs/mt6358.c
++++ b/codecs/mt6358.c
+@@ -30,8 +30,8 @@
+ 
+ static ssize_t mt6358_codec_sysfs_read(struct file *filep, struct kobject *kobj,
+-				       struct bin_attribute *attr,
++				       const struct bin_attribute *attr,
+ 				       char *buf, loff_t offset, size_t size);
+ static ssize_t mt6358_codec_sysfs_write(struct file *filp, struct kobject *kobj,
+-					struct bin_attribute *bin_attr,
++					const struct bin_attribute *bin_attr,
+ 					char *buf, loff_t off, size_t count);
+ 
+@@ -59,5 +59,5 @@
+ };
+ 
+-static struct bin_attribute *mtk_codec_bin_attrs[] = {
++static const struct bin_attribute * const mtk_codec_bin_attrs[] = {
+ 	&codec_dev_attr_reg,
+ 	NULL,
+@@ -535,5 +535,5 @@
+ {
+ 	struct snd_soc_component *component =
+-			snd_soc_kcontrol_component(kcontrol);
++			snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(component);
+ 	struct soc_mixer_control *mc =
+@@ -694,5 +694,5 @@
+ 			  struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *c = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(c);
+ 
+@@ -705,5 +705,5 @@
+ 			  struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *c = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *c = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(c);
+ 	int enabled = ucontrol->value.integer.value[0];
+@@ -2122,5 +2122,5 @@
+ 	struct snd_soc_component *cmpnt = snd_soc_dapm_to_component(w->dapm);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+-	unsigned int mux = dapm_kcontrol_get_value(w->kcontrols[0]);
++	unsigned int mux = snd_soc_dapm_kcontrol_get_value(w->kcontrols[0]);
+ 	int device = DEVICE_HP;
+ 
+@@ -2192,5 +2192,5 @@
+ 		 __func__,
+ 		 event,
+-		 dapm_kcontrol_get_value(w->kcontrols[0]));
++		 snd_soc_dapm_kcontrol_get_value(w->kcontrols[0]));
+ 
+ 	switch (event) {
+@@ -2335,5 +2335,5 @@
+ 	struct snd_soc_component *cmpnt = snd_soc_dapm_to_component(w->dapm);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+-	unsigned int mux = dapm_kcontrol_get_value(w->kcontrols[0]);
++	unsigned int mux = snd_soc_dapm_kcontrol_get_value(w->kcontrols[0]);
+ 
+ 	dev_info(priv->dev, "%s(), event 0x%x, mux %u\n",
+@@ -3344,5 +3344,5 @@
+ 	struct snd_soc_component *cmpnt = snd_soc_dapm_to_component(w->dapm);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+-	unsigned int mux = dapm_kcontrol_get_value(w->kcontrols[0]);
++	unsigned int mux = snd_soc_dapm_kcontrol_get_value(w->kcontrols[0]);
+ 
+ 	dev_dbg(priv->dev, "%s(), event 0x%x, mux %u\n",
+@@ -3390,5 +3390,5 @@
+ 	struct snd_soc_component *cmpnt = snd_soc_dapm_to_component(w->dapm);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+-	unsigned int mux = dapm_kcontrol_get_value(w->kcontrols[0]);
++	unsigned int mux = snd_soc_dapm_kcontrol_get_value(w->kcontrols[0]);
+ 
+ 	dev_dbg(priv->dev, "%s(), event = 0x%x, mux %u\n",
+@@ -3406,5 +3406,5 @@
+ 	struct snd_soc_component *cmpnt = snd_soc_dapm_to_component(w->dapm);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+-	unsigned int mux = dapm_kcontrol_get_value(w->kcontrols[0]);
++	unsigned int mux = snd_soc_dapm_kcontrol_get_value(w->kcontrols[0]);
+ 
+ 	dev_dbg(priv->dev, "%s(), event = 0x%x, mux %u\n",
+@@ -3422,5 +3422,5 @@
+ 	struct snd_soc_component *cmpnt = snd_soc_dapm_to_component(w->dapm);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+-	unsigned int mux = dapm_kcontrol_get_value(w->kcontrols[0]);
++	unsigned int mux = snd_soc_dapm_kcontrol_get_value(w->kcontrols[0]);
+ 
+ 	dev_dbg(priv->dev, "%s(), event = 0x%x, mux %u\n",
+@@ -3438,5 +3438,5 @@
+ 	struct snd_soc_component *cmpnt = snd_soc_dapm_to_component(w->dapm);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+-	unsigned int mux = dapm_kcontrol_get_value(w->kcontrols[0]);
++	unsigned int mux = snd_soc_dapm_kcontrol_get_value(w->kcontrols[0]);
+ 
+ 	dev_dbg(priv->dev, "%s(), event = 0x%x, mux %u\n",
+@@ -6129,5 +6129,5 @@
+ 			    struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -6177,5 +6177,5 @@
+ 			     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+ 	int *vow_cfg;
+@@ -6196,5 +6196,5 @@
+ 			     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+ 	int index = ucontrol->value.integer.value[0];
+@@ -6219,5 +6219,5 @@
+ 			     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -6229,5 +6229,5 @@
+ 			     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -6252,5 +6252,5 @@
+ 			     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -6264,5 +6264,5 @@
+ 			     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -6283,5 +6283,5 @@
+ 			      struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+ 	int rcv_mic_type = ucontrol->value.integer.value[0];
+@@ -6549,5 +6549,5 @@
+ 			 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mt6358_priv *priv = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -7517,5 +7517,5 @@
+  */
+ static ssize_t mt6358_codec_sysfs_read(struct file *filep, struct kobject *kobj,
+-				       struct bin_attribute *attr,
++				       const struct bin_attribute *attr,
+ 				       char *buf, loff_t offset, size_t size)
+ {
+@@ -7548,5 +7548,5 @@
+ 
+ static ssize_t mt6358_codec_sysfs_write(struct file *filp, struct kobject *kobj,
+-					struct bin_attribute *bin_attr,
++					const struct bin_attribute *bin_attr,
+ 					char *buf, loff_t off, size_t count)
+ {
+@@ -7609,5 +7609,5 @@
+ 	struct device_node *np;
+ 
+-	np = of_get_child_by_name(dev->parent->of_node, "mt6358codec");
++	np = dev->of_node;
+ 	if (!np)
+ 		return -EINVAL;
+@@ -7764,2 +7764,3 @@
+ MODULE_AUTHOR("KaiChieh Chuang <kaichieh.chuang@mediatek.com>");
+ MODULE_LICENSE("GPL v2");
++MODULE_IMPORT_NS("IIO_CONSUMER");
+--- a/codecs/sia81xx/Makefile
++++ b/codecs/sia81xx/Makefile
+@@ -5,16 +5,16 @@
+ DEVICE_TYPE_DIGITAL = n
+ PLATFORM_TYPE = mtk
+-EXTRA_CFLAGS += $(call cc-option,-Wno-date-time,)
++ccflags-y += $(call cc-option,-Wno-date-time,)
+ 
+ ifeq ($(DEVICE_TYPE_DIGITAL),y)
+-EXTRA_CFLAGS += -DSIA91XX_TYPE
++ccflags-y += -DSIA91XX_TYPE
+ 
+ ifeq ($(PLATFORM_TYPE),mtk)
+-EXTRA_CFLAGS += -DPLATFORM_TYPE_MTK
++ccflags-y += -DPLATFORM_TYPE_MTK
+ subdir-ccflags-y += -I$(srctree)/sound/soc/mediatek/common
+ endif
+ 
+ ifeq ($(PLATFORM_TYPE),qcom)
+-EXTRA_CFLAGS += -DPLATFORM_TYPE_QCOM
++ccflags-y += -DPLATFORM_TYPE_QCOM
+ endif
+ 
+@@ -33,5 +33,5 @@
+ 
+ ifeq ($(EN_SIPA_TUNING),y)
+-EXTRA_CFLAGS += -DSIPA_TUNING
++ccflags-y += -DSIPA_TUNING
+ snd-soc-sipa-objs += sipa_socket.o
+ endif
+@@ -46,5 +46,5 @@
+ 
+ ifeq ($(COMPILE_TO_MODULE),y)
+-EXTRA_CFLAGS += -DSIPA_COMPILE_TO_MODULE
++ccflags-y += -DSIPA_COMPILE_TO_MODULE
+ obj-m += snd-soc-sipa.o
+ else
+--- a/codecs/sia81xx/sia91xx_common.c
++++ b/codecs/sia81xx/sia91xx_common.c
+@@ -166,7 +166,7 @@
+ {
+ 	if (si_pa && gpio_is_valid(si_pa->rst_pin)) {
+-		gpio_set_value_cansleep(si_pa->rst_pin, 1);
++		gpiod_set_value_cansleep(gpio_to_desc(si_pa->rst_pin), 1);
+ 		mdelay(5);
+-		gpio_set_value_cansleep(si_pa->rst_pin, 0);
++		gpiod_set_value_cansleep(gpio_to_desc(si_pa->rst_pin), 0);
+ 		mdelay(5);
+ 	}
+@@ -352,5 +352,5 @@
+ 	switch (fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
+ 	case SND_SOC_DAIFMT_I2S:
+-		if ((fmt & SND_SOC_DAIFMT_MASTER_MASK) != SND_SOC_DAIFMT_CBS_CFS) {
++		if ((fmt & SND_SOC_DAIFMT_MASTER_MASK) != SND_SOC_DAIFMT_CBC_CFC) {
+ 			pr_err("[  err][%s] %s: Invalid Codec master mode\n",LOG_FLAG, __func__);
+ 			return -EINVAL;
+@@ -473,5 +473,5 @@
+ 	sipa_dev_t *si_pa = snd_soc_component_get_drvdata(component);
+ 
+-	dapm = snd_soc_component_get_dapm(component);
++	dapm = snd_soc_component_to_dapm(component);
+ 
+ 	INIT_DELAYED_WORK(&si_pa->interrupt_work, sia91xx_interrupt);
+--- a/codecs/sia81xx/sia91xx_ext.h
++++ b/codecs/sia81xx/sia91xx_ext.h
+@@ -3,7 +3,6 @@
+ #include <linux/i2c.h>
+ 
+-extern int sipa_i2c_probe(struct i2c_client *i2c,
+-				const struct i2c_device_id *id);
+-extern int sipa_i2c_remove(struct i2c_client *i2c);
++extern int sipa_i2c_probe(struct i2c_client *i2c);
++extern void sipa_i2c_remove(struct i2c_client *i2c);
+ 
+ #endif /* __TFA98XX_EXT_INC__ */
+--- a/codecs/sia81xx/sipa.c
++++ b/codecs/sia81xx/sipa.c
+@@ -19,5 +19,5 @@
+ #include <linux/i2c.h>
+ #include <linux/gpio.h>
+-#include <linux/of_gpio.h>
++#include <linux/gpio/consumer.h>
+ #include <linux/interrupt.h>
+ #include <linux/delay.h>
+@@ -1528,5 +1528,4 @@
+ 
+ 		struct file *file;
+-		mm_segment_t fs;
+ 		//loff_t pos = 0;
+ 		//int ret = 0;
+@@ -1549,19 +1548,13 @@
+ 				pr_err("[  err][%s] %s: val: %d \r\n", LOG_FLAG, __func__, val);
+ 				if (0 == val) {
+-					fs = get_fs();
+-					set_fs(KERNEL_DS);
+ 
+ 					//ret = kernel_write(file, (const char __user *)test_write_file_buf,
+ 						//sizeof(test_write_file_buf), &pos);
+ 
+-					set_fs(fs);
+ 				} else if (1 == val) {
+-					fs = get_fs();
+-					set_fs(KERNEL_DS);
+ 
+ 					//ret = kernel_write(file, (const char *)test_write_file_buf,
+ 						//sizeof(test_write_file_buf), &pos);
+ 
+-					set_fs(fs);
+ 				} else if (2 == val) {
+ 					//ret = kernel_write(file, (const char __user *)test_write_file_buf,
+@@ -1678,5 +1671,5 @@
+ {
+ #if (LINUX_VERSION_CODE > KERNEL_VERSION(4, 16, 28))
+-	struct snd_soc_component *component = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
+ 	sipa_dev_t *si_pa = snd_soc_component_get_drvdata(component);
+ #else
+@@ -1699,5 +1692,5 @@
+ {
+ #if (LINUX_VERSION_CODE > KERNEL_VERSION(4, 16, 28))
+-	struct snd_soc_component *component = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
+     sipa_dev_t *si_pa = snd_soc_component_get_drvdata(component);
+ #else
+@@ -1724,5 +1717,5 @@
+ {
+ #if (LINUX_VERSION_CODE > KERNEL_VERSION(4, 16, 28))
+-	struct snd_soc_component *component = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
+ 	sipa_dev_t *si_pa = snd_soc_component_get_drvdata(component);
+ #else
+@@ -1744,5 +1737,5 @@
+ {
+ #if (LINUX_VERSION_CODE > KERNEL_VERSION(4, 16, 28))
+-	struct snd_soc_component *component = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
+ 	sipa_dev_t *si_pa = snd_soc_component_get_drvdata(component);
+ #else
+@@ -1781,5 +1774,5 @@
+ {
+ #if (LINUX_VERSION_CODE > KERNEL_VERSION(4, 16, 28))
+-	struct snd_soc_component *component = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
+ 	sipa_dev_t *si_pa = snd_soc_component_get_drvdata(component);
+ #else
+@@ -1804,5 +1797,5 @@
+ {
+ #if (LINUX_VERSION_CODE > KERNEL_VERSION(4, 16, 28))
+-	struct snd_soc_component *component = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
+ 	sipa_dev_t *si_pa = snd_soc_component_get_drvdata(component);
+ #else
+@@ -2399,6 +2392,5 @@
+ 
+ int sipa_i2c_probe(
+-	struct i2c_client *client,
+-	const struct i2c_device_id *id)
++	struct i2c_client *client)
+ {
+ 	sipa_dev_t *si_pa = NULL;
+@@ -2527,5 +2519,5 @@
+ }
+ 
+-int sipa_i2c_remove(
++void sipa_i2c_remove(
+ 	struct i2c_client *client)
+ {
+@@ -2537,5 +2529,5 @@
+ 	si_pa = (sipa_dev_t *)dev_get_drvdata(&client->dev);
+ 	if (NULL == si_pa)
+-		return 0;
++		return;
+ 
+ 	cancel_delayed_work_sync(&si_pa->interrupt_work);
+@@ -2549,5 +2541,5 @@
+ 	put_sipa_dev(si_pa);
+ 
+-	return ret;
++	return;
+ }
+ 
+@@ -2683,4 +2675,7 @@
+ 	}
+ 
++	/* All four L83 amplifiers use the I2C-only configuration. */
++	if (!disable_pin)
++		return -EOPNOTSUPP;
+ 	si_pa = get_sipa_dev(&pdev->dev, pdev->dev.of_node);
+ 	if (NULL == si_pa) {
+@@ -2691,129 +2686,7 @@
+ 	}
+ 
+-	if (0 == disable_pin) {
+-		/* get reset gpio pin's pinctrl info */
+-		si_pa_pinctrl = devm_pinctrl_get(&pdev->dev);
+-		if (NULL == si_pa_pinctrl) {
+-			pr_err("[  err][%s] %s: NULL == pinctrl !!! \r\n",
+-				LOG_FLAG, __func__);
+-			return -ENODEV;
+-		}
+-
+-		/* get owi gpio pin's specify pinctrl state */
+-		pinctrl_state = pinctrl_lookup_state(si_pa_pinctrl, "si_pa_gpio");
+-		if (NULL == pinctrl_state) {
+-			pr_err("[  err][%s] %s: NULL == pinctrl_state !!! \r\n",
+-				LOG_FLAG, __func__);
+-			ret = -ENODEV;
+-			goto out;
+-		}
+-
+-		/* set this pinctrl state, make this pin works in the gpio mode */
+-		ret = pinctrl_select_state(si_pa_pinctrl, pinctrl_state);
+-		if (0 != ret) {
+-			pr_err("[  err][%s] %s: error pinctrl_select_state return %d \r\n",
+-				LOG_FLAG, __func__, ret);
+-			ret = -ENODEV;
+-			goto out;
+-		}
+-
+-		/* get reset pin's sn */
+-		rst_pin = of_get_named_gpio(
+-			pdev->dev.of_node, "si,si_pa_reset", 0);
+-		if (rst_pin < 0) {
+-			pr_err("[  err][%s] %s: rst_pin < 0 !!! \r\n", LOG_FLAG, __func__);
+-			ret = -ENODEV;
+-			goto out;
+-		}
+-
+-#ifdef SIA91XX_TYPE
+-		ret = of_property_read_u32(pdev->dev.of_node,
+-			"si,si_pa_mute_mode", &mute_mode);
+-		if (0 != ret) {
+-			mute_mode = MUTE_MODE_EXTERNAL;
+-		}
+-
+-		ret = of_property_read_u32(pdev->dev.of_node,
+-				"en_irq_func", &en_irq_pin);
+-		if ((0 != ret) || (1 != en_irq_pin)) {
+-			si_pa->irq_pin = -1;
+-			pr_warn("[ warn] %s: No IRQ GPIO provided.!\r\n", __func__);
+-		} else {
+-			pinctrl_state = pinctrl_lookup_state(si_pa_pinctrl, "si_pa_irq");
+-			if (NULL == pinctrl_state) {
+-				pr_err("[  err][%s] %s: NULL == pinctrl_state !!! \r\n", LOG_FLAG, __func__);
+-				ret = -ENODEV;
+-				goto out;
+-			}
+-
+-			ret = pinctrl_select_state(si_pa_pinctrl, pinctrl_state);
+-			if (0 != ret) {
+-				pr_err("[  err][%s] %s: error pinctrl_select_state return %d \r\n", LOG_FLAG, __func__, ret);
+-				ret = -ENODEV;
+-				goto out;
+-			}
+-
+-			irq_pin = of_get_named_gpio(pdev->dev.of_node, "si,si_pa_irq", 0);
+-			if (irq_pin < 0) {
+-				pr_err("[  err][%s] %s: irq_pin < 0 !!! \r\n", LOG_FLAG, __func__);
+-				ret = -ENODEV;
+-				goto out;
+-			}
+-			si_pa->irq_pin = irq_pin;
+-		}
+-#else
+-		/* get owi pin's sn */
+-		owi_pin = of_get_named_gpio(pdev->dev.of_node, "si,si_pa_owi", 0);
+-		if (owi_pin < 0) {
+-			pr_err("[  err][%s] %s: owi_pin < 0 !!! \r\n", LOG_FLAG, __func__);
+-			ret = -ENODEV;
+-			goto out;
+-		}
+-#endif
+-		ret = of_property_read_u32(pdev->dev.of_node,
+-				"en_dynamic_id", &en_dyn_id);
+-		if ((0 != ret) || (1 != en_dyn_id)) {
+-			en_dyn_id = 0;
+-		}
+-		si_pa->en_dyn_id = (unsigned int)en_dyn_id;
+-
+-		if (1 == si_pa->en_dyn_id) {
+-			pinctrl_state = pinctrl_lookup_state(si_pa_pinctrl, "si_pa_id");
+-			if (NULL == pinctrl_state) {
+-				pr_err("[  err][%s] %s: NULL == pinctrl_state !!! \r\n",
+-					LOG_FLAG, __func__);
+-				ret = -ENODEV;
+-				goto out;
+-			}
+-
+-			/* set this pinctrl state, make this pin works in the gpio mode */
+-			ret = pinctrl_select_state(si_pa_pinctrl, pinctrl_state);
+-			if (0 != ret) {
+-				pr_err("[  err][%s] %s: error pinctrl_select_state return %d \r\n",
+-					LOG_FLAG, __func__, ret);
+-				ret = -ENODEV;
+-				goto out;
+-			}
+-
+-			/* get id pin's sn */
+-			id_pin = of_get_named_gpio(pdev->dev.of_node, "si,si_pa_id", 0);
+-			if (id_pin < 0) {
+-				pr_err("[  err][%s] %s: id_pin < 0 !!! \r\n", LOG_FLAG, __func__);
+-				ret = -ENODEV;
+-				goto out;
+-			}
+-
+-			si_pa->id_pin = id_pin;
+-			gpio_direction_input(si_pa->id_pin);
+-		}
+-	}
+-
+ 	si_pa->chip_type = chip_type;
+ 	si_pa->rst_pin = rst_pin;
+-#ifdef SIA91XX_TYPE
+-	si_pa->mute_mode = mute_mode;
+-#else
+ 	si_pa->owi_pin = owi_pin;
+-#endif
+ 	si_pa->disable_pin = disable_pin;
+ 
+@@ -2891,5 +2764,5 @@
+ }
+ 
+-static int sipa_remove(struct platform_device *pdev)
++static void sipa_remove(struct platform_device *pdev)
+ {
+ 	int ret = 0;
+@@ -2900,5 +2773,5 @@
+ 	si_pa = (sipa_dev_t *)dev_get_drvdata(&pdev->dev);
+ 	if (NULL == si_pa)
+-		return 0;
++		return;
+ 
+ 	/* remove other sub module */
+@@ -2923,5 +2796,5 @@
+ 	put_sipa_dev(si_pa);
+ 
+-	return 0;
++	return;
+ }
+ 
+@@ -3041,5 +2914,5 @@
+ module_exit(sipa_pa_exit);
+ 
+-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
++MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
+ MODULE_AUTHOR("yun shi <yun.shi@si-in.com>");
+ MODULE_DESCRIPTION("SI-IN SIA81xx ASoC driver");
+--- a/codecs/sia81xx/sipa_common.h
++++ b/codecs/sia81xx/sipa_common.h
+@@ -18,5 +18,5 @@
+ #include <linux/i2c.h>
+ #include <linux/gpio.h>
+-#include <linux/of_gpio.h>
++#include <linux/gpio/consumer.h>
+ #include <linux/interrupt.h>
+ #include <linux/delay.h>
+--- a/codecs/sia81xx/sipa_parameter.c
++++ b/codecs/sia81xx/sipa_parameter.c
+@@ -230,5 +230,4 @@
+ {
+ 	struct file *file;
+-	mm_segment_t fs;
+ 	loff_t pos = 0;
+ 	char fw_path[256];
+@@ -269,11 +268,8 @@
+ 	}
+ 
+-	fs = get_fs();
+-	set_fs(KERNEL_DS);
+ 
+ 	//ret = kernel_write(file, (const char *)&sipa_parameters->writeable.cal_spk[ch],
+ 		//sizeof(SIPA_PARAM_CAL_SPK), &pos);
+ 
+-	set_fs(fs);
+ 
+ 	filp_close(file, NULL);
+@@ -292,5 +288,4 @@
+ {
+ 	struct file *file;
+-	mm_segment_t fs;
+ 	loff_t pos = 0;
+ 	char fw_path[256];
+@@ -328,11 +323,8 @@
+ 	}
+ 
+-	fs = get_fs();
+-	set_fs(KERNEL_DS);
+ 
+ 	//ret = kernel_write(file, (const char *)&sipa_parameters->writeable.cal_spk[ch],
+ 		//sizeof(SIPA_PARAM_CAL_SPK), &pos);
+ 
+-	set_fs(fs);
+ 
+ 	filp_close(file, NULL);
+@@ -383,5 +375,4 @@
+ 
+ 	struct file *file;
+-	mm_segment_t fs;
+ 	loff_t pos = 0;
+ 	char fw_path[256];
+@@ -421,11 +412,8 @@
+ 	}
+ 
+-	fs = get_fs();
+-	set_fs(KERNEL_DS);
+ 
+ 	//ret = kernel_write(file, (const char *)&sipa_parameters->writeable.spk_model[ch],
+ 		//sizeof(SIPA_PARAM_SPK_MODEL_PARAM), &pos);
+ 
+-	set_fs(fs);
+ 
+ 	filp_close(file, NULL);
+@@ -544,5 +532,4 @@
+ #if 0
+ 	struct file *file;
+-	mm_segment_t fs;
+ 	loff_t pos = 0;
+ 	char fw_path[256];
+@@ -574,11 +561,8 @@
+ 	}
+ 
+-	fs = get_fs();
+-	set_fs(KERNEL_DS);
+ 
+ 	//ret = kernel_write(file, (const char *)&sipa_parameters,
+ 		//sizeof(sipa_parameters), &pos);
+ 
+-	set_fs(fs);
+ 
+ 	filp_close(file, NULL);
+--- a/codecs/sia81xx/sipa_timer_task.c
++++ b/codecs/sia81xx/sipa_timer_task.c
+@@ -1,2 +1,3 @@
++#include <linux/mutex.h>
+ /*
+  * Copyright (C) 2018, SI-IN, Yun Shi (yun.shi@si-in.com).
+--- a/mediatek/common/mtk-afe-fe-dai.c
++++ b/mediatek/common/mtk-afe-fe-dai.c
+@@ -87,8 +87,8 @@
+ 		       struct snd_soc_dai *dai)
+ {
+-	struct snd_soc_pcm_runtime *rtd = asoc_substream_to_rtd(substream);
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+ 	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+ 	struct snd_pcm_runtime *runtime = substream->runtime;
+-	int memif_num = asoc_rtd_to_cpu(rtd, 0)->id;
++	int memif_num = snd_soc_rtd_to_cpu(rtd, 0)->id;
+ 	struct mtk_base_afe_memif *memif = &afe->memif[memif_num];
+ 	const struct snd_pcm_hardware *mtk_afe_hardware = afe->mtk_afe_hardware;
+@@ -148,7 +148,7 @@
+ 			 struct snd_soc_dai *dai)
+ {
+-	struct snd_soc_pcm_runtime *rtd = asoc_substream_to_rtd(substream);
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+ 	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+-	struct mtk_base_afe_memif *memif = &afe->memif[asoc_rtd_to_cpu(rtd, 0)->id];
++	struct mtk_base_afe_memif *memif = &afe->memif[snd_soc_rtd_to_cpu(rtd, 0)->id];
+ 	int irq_id;
+ 
+@@ -170,7 +170,7 @@
+ 			 struct snd_soc_dai *dai)
+ {
+-	struct snd_soc_pcm_runtime *rtd = asoc_substream_to_rtd(substream);
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+ 	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+-	int id = asoc_rtd_to_cpu(rtd, 0)->id;
++	int id = snd_soc_rtd_to_cpu(rtd, 0)->id;
+ 	struct mtk_base_afe_memif *memif = &afe->memif[id];
+ 	int ret = 0;
+@@ -363,5 +363,5 @@
+ 	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+ 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
+-	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	struct mtk_base_afe_memif *memif = &afe->memif[cpu_dai->id];
+ 	int ret = 0;
+@@ -429,8 +429,8 @@
+ 		       struct snd_soc_dai *dai)
+ {
+-	struct snd_soc_pcm_runtime *rtd = asoc_substream_to_rtd(substream);
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
+ 	struct snd_pcm_runtime * const runtime = substream->runtime;
+ 	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+-	int id = asoc_rtd_to_cpu(rtd, 0)->id;
++	int id = snd_soc_rtd_to_cpu(rtd, 0)->id;
+ 	struct mtk_base_afe_memif *memif = &afe->memif[id];
+ 	struct mtk_base_afe_irq *irqs = &afe->irqs[memif->irq_usage];
+@@ -496,7 +496,7 @@
+ 		       struct snd_soc_dai *dai)
+ {
+-	struct snd_soc_pcm_runtime *rtd  = asoc_substream_to_rtd(substream);
++	struct snd_soc_pcm_runtime *rtd  = snd_soc_substream_to_rtd(substream);
+ 	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+-	int id = asoc_rtd_to_cpu(rtd, 0)->id;
++	int id = snd_soc_rtd_to_cpu(rtd, 0)->id;
+ 	int pbuf_size;
+ 
+--- a/mediatek/common/mtk-afe-platform-driver.c
++++ b/mediatek/common/mtk-afe-platform-driver.c
+@@ -59,5 +59,5 @@
+ 
+ 		if (dai->dapm_widgets)
+-			snd_soc_dapm_new_controls(&component->dapm,
++			snd_soc_dapm_new_controls(component->dapm,
+ 						  dai->dapm_widgets,
+ 						  dai->num_dapm_widgets);
+@@ -66,10 +66,10 @@
+ 	list_for_each_entry(dai, &afe->sub_dais, list) {
+ 		if (dai->dapm_routes)
+-			snd_soc_dapm_add_routes(&component->dapm,
++			snd_soc_dapm_add_routes(component->dapm,
+ 						dai->dapm_routes,
+ 						dai->num_dapm_routes);
+ 	}
+ 
+-	snd_soc_dapm_new_widgets(component->dapm.card);
++	snd_soc_dapm_new_widgets(snd_soc_dapm_to_card(component->dapm));
+ 
+ 	return 0;
+@@ -101,7 +101,7 @@
+ 				      struct snd_pcm_substream *substream)
+ {
+-	struct snd_soc_pcm_runtime *rtd = asoc_substream_to_rtd(substream);
+-	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(component);
+-	struct mtk_base_afe_memif *memif = &afe->memif[asoc_rtd_to_cpu(rtd, 0)->id];
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(component);
++	struct mtk_base_afe_memif *memif = &afe->memif[snd_soc_rtd_to_cpu(rtd, 0)->id];
+ 	const struct mtk_base_memif_data *memif_data = memif->data;
+ 	struct regmap *regmap = afe->regmap;
+@@ -221,5 +221,5 @@
+ 		snd_soc_rtdcom_lookup(rtd, AFE_PCM_NAME);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(component);
+-	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	struct mtk_base_afe_memif *memif = &afe->memif[cpu_dai->id];
+ 
+@@ -264,6 +264,6 @@
+ 	.name		= AFE_PCM_NAME,
+ 	.pointer	= mtk_afe_pcm_pointer,
+-	.pcm_construct	= mtk_afe_pcm_new,
+-	.pcm_destruct	= mtk_afe_pcm_free,
++	.pcm_new	= mtk_afe_pcm_new,
++	.pcm_free	= mtk_afe_pcm_free,
+ };
+ EXPORT_SYMBOL_GPL(mtk_afe_pcm_platform);
+--- a/mediatek/common/mtk-btcvsd.c
++++ b/mediatek/common/mtk-btcvsd.c
+@@ -1115,5 +1115,5 @@
+ 			   struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1125,5 +1125,5 @@
+ 			   struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 	struct soc_enum *e = (struct soc_enum *)kcontrol->private_value;
+@@ -1140,5 +1140,5 @@
+ 			       struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 	bool lpbk_en = bt->tx->state == BT_SCO_STATE_LOOPBACK;
+@@ -1151,5 +1151,5 @@
+ 			       struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1167,5 +1167,5 @@
+ 			     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1177,5 +1177,5 @@
+ 			     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1189,5 +1189,5 @@
+ 			      struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1204,5 +1204,5 @@
+ 			      struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1217,5 +1217,5 @@
+ 				      struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1230,5 +1230,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1244,5 +1244,5 @@
+ 				   unsigned int __user *data, unsigned int size)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 	int ret = 0;
+@@ -1271,5 +1271,5 @@
+ 				      struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1284,5 +1284,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1294,5 +1294,5 @@
+ 				   unsigned int __user *data, unsigned int size)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_btcvsd_snd *bt = snd_soc_component_get_drvdata(cmpnt);
+ 	int ret = 0;
+--- a/mediatek/common/mtk-mmap-ion.c
++++ b/mediatek/common/mtk-mmap-ion.c
+@@ -176,2 +176,4 @@
+ MODULE_LICENSE("GPL v2");
+ 
++
++MODULE_IMPORT_NS("DMA_BUF");
+--- a/mediatek/common/mtk-sp-spk-amp.c
++++ b/mediatek/common/mtk-sp-spk-amp.c
+@@ -75,7 +75,7 @@
+ };
+ 
+-static int mtk_spk_i2c_probe(struct i2c_client *client,
+-			     const struct i2c_device_id *id)
+-{
++static int mtk_spk_i2c_probe(struct i2c_client *client)
++{
++	const struct i2c_device_id *id = i2c_client_get_device_id(client);
+ 	int i, ret = 0;
+ 
+@@ -98,5 +98,5 @@
+ }
+ 
+-static int mtk_spk_i2c_remove(struct i2c_client *client)
++static void mtk_spk_i2c_remove(struct i2c_client *client)
+ {
+ 	dev_info(&client->dev, "%s()\n", __func__);
+@@ -105,5 +105,5 @@
+ 		mtk_spk_list[mtk_spk_type].i2c_remove(client);
+ 
+-	return 0;
++	return;
+ }
+ 
+--- a/mediatek/mt6789/mt6789-afe-clk.c
++++ b/mediatek/mt6789/mt6789-afe-clk.c
+@@ -11,5 +11,7 @@
+ #include <linux/mfd/syscon.h>
+ #include <linux/arm-smccc.h> /* for Kernel Native SMC API */
+-#include <linux/soc/mediatek/mtk_sip_svc.h> /* for SMC ID table */
++#include <linux/soc/mediatek/mtk_sip_svc.h>
++#define MTK_SIP_AUDIO_CONTROL MTK_SIP_SMC_CMD(0x517)
++ /* for SMC ID table */
+ 
+ #include "mt6789-afe-common.h"
+--- a/mediatek/mt6789/mt6789-afe-common.h
++++ b/mediatek/mt6789/mt6789-afe-common.h
+@@ -12,5 +12,4 @@
+ #include <linux/list.h>
+ #include <linux/regmap.h>
+-#include <mt-plat/aee.h>
+ #include "mt6789-reg.h"
+ #include "../common/mtk-base-afe.h"
+--- a/mediatek/mt6789/mt6789-afe-pcm.c
++++ b/mediatek/mt6789/mt6789-afe-pcm.c
+@@ -15,5 +15,7 @@
+ #include <sound/soc.h>
+ #include <linux/arm-smccc.h> /* for Kernel Native SMC API */
+-#include <linux/soc/mediatek/mtk_sip_svc.h> /* for SMC ID table */
++#include <linux/soc/mediatek/mtk_sip_svc.h>
++#define MTK_SIP_AUDIO_CONTROL MTK_SIP_SMC_CMD(0x517)
++ /* for SMC ID table */
+ 
+ #include "../common/mtk-afe-debug.h"
+@@ -66,5 +68,5 @@
+ 	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+ 	struct snd_pcm_runtime *runtime = substream->runtime;
+-	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	int memif_num = cpu_dai->id;
+ 	struct mtk_base_afe_memif *memif = &afe->memif[memif_num];
+@@ -107,5 +109,5 @@
+ 	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+-	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	int memif_num = cpu_dai->id;
+ 	struct mtk_base_afe_memif *memif = &afe->memif[memif_num];
+@@ -130,5 +132,5 @@
+ 	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+-	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	int id = cpu_dai->id;
+ 	struct mtk_base_afe_memif *memif = &afe->memif[id];
+@@ -235,5 +237,5 @@
+ 		snd_soc_rtdcom_lookup(rtd, AFE_PCM_NAME);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(component);
+-	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	int id = cpu_dai->id;
+ 
+@@ -540,5 +542,5 @@
+ 			       struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -552,5 +554,5 @@
+ 			       struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -590,5 +592,5 @@
+ 			       struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -602,5 +604,5 @@
+ 			       struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -640,5 +642,5 @@
+ 				   struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -651,5 +653,5 @@
+ 				   struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -689,5 +691,5 @@
+ 				      struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -700,5 +702,5 @@
+ 				      struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -738,5 +740,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -749,5 +751,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -768,5 +770,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -779,5 +781,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -798,5 +800,5 @@
+ 				    struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -809,5 +811,5 @@
+ 				    struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -828,5 +830,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -839,5 +841,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -858,5 +860,5 @@
+ 					 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -870,5 +872,5 @@
+ 					 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -883,5 +885,5 @@
+ 					   struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -895,5 +897,5 @@
+ 					   struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -908,5 +910,5 @@
+ 				struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mtk_audio_sram *sram = afe->sram;
+@@ -921,5 +923,5 @@
+ 					  struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	int memif_num = MT6789_BARGE_INMEMIF;
+@@ -934,5 +936,5 @@
+ 				    struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -945,5 +947,5 @@
+ 				    struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -973,5 +975,5 @@
+ 				    struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -984,5 +986,5 @@
+ 				    struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -1019,5 +1021,5 @@
+ 			       struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 
+@@ -1030,5 +1032,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	int memif_num = MT6789_MMAP_DL_MEMIF;
+@@ -1051,5 +1053,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	int memif_num = MT6789_MMAP_UL_MEMIF;
+@@ -3095,5 +3097,5 @@
+ 
+ static ssize_t afe_sysfs_debug_read(struct file *filep, struct kobject *kobj,
+-				    struct bin_attribute *attr,
++				    const struct bin_attribute *attr,
+ 				    char *buf, loff_t offset, size_t size)
+ {
+@@ -3122,5 +3124,5 @@
+  */
+ static ssize_t afe_sysfs_debug_write(struct file *filep, struct kobject *kobj,
+-				     struct bin_attribute *attr,
++				     const struct bin_attribute *attr,
+ 				     char *buf, loff_t offset, size_t size)
+ {
+@@ -3171,5 +3173,5 @@
+ };
+ 
+-static struct bin_attribute *afe_bin_attrs[] = {
++static const struct bin_attribute * const afe_bin_attrs[] = {
+ 	&bin_attr_afe_dump,
+ 	NULL,
+@@ -3203,9 +3205,9 @@
+ 	.name = AFE_PCM_NAME,
+ 	.probe = mt6789_afe_component_probe,
+-	.pcm_construct = mtk_afe_pcm_new,
+-	.pcm_destruct = mtk_afe_pcm_free,
++	.pcm_new = mtk_afe_pcm_new,
++	.pcm_free = mtk_afe_pcm_free,
+ 	.open = mtk_afe_pcm_open,
+ 	.pointer = mtk_afe_pcm_pointer,
+-	.copy_user = mtk_afe_pcm_copy_user,
++	/* Use the ALSA core copy iterator for the DMA buffer. */
+ };
+ 
+@@ -5738,5 +5740,5 @@
+ }
+ 
+-static int mt6789_afe_pcm_dev_remove(struct platform_device *pdev)
++static void mt6789_afe_pcm_dev_remove(struct platform_device *pdev)
+ {
+ 	struct mtk_base_afe *afe = platform_get_drvdata(pdev);
+@@ -5748,5 +5750,5 @@
+ 	/* disable afe clock */
+ 	mt6789_afe_disable_clock(afe);
+-	return 0;
++	return;
+ }
+ 
+--- a/mediatek/mt6789/mt6789-dai-adda.c
++++ b/mediatek/mt6789/mt6789-dai-adda.c
+@@ -439,5 +439,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -450,5 +450,5 @@
+ 				 struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -482,5 +482,5 @@
+ 				struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -493,5 +493,5 @@
+ 				struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+--- a/mediatek/mt6789/mt6789-dai-hw-gain.c
++++ b/mediatek/mt6789/mt6789-dai-hw-gain.c
+@@ -196,7 +196,7 @@
+ 		},
+ 		.ops = &mtk_dai_gain_ops,
+-		.symmetric_rates = 1,
++		.symmetric_rate = 1,
+ 		.symmetric_channels = 1,
+-		.symmetric_samplebits = 1,
++		.symmetric_sample_bits = 1,
+ 	},
+ 	{
+@@ -218,7 +218,7 @@
+ 		},
+ 		.ops = &mtk_dai_gain_ops,
+-		.symmetric_rates = 1,
++		.symmetric_rate = 1,
+ 		.symmetric_channels = 1,
+-		.symmetric_samplebits = 1,
++		.symmetric_sample_bits = 1,
+ 	},
+ };
+--- a/mediatek/mt6789/mt6789-dai-i2s.c
++++ b/mediatek/mt6789/mt6789-dai-i2s.c
+@@ -150,5 +150,5 @@
+ 			     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mtk_afe_i2s_priv *i2s_priv;
+@@ -169,5 +169,5 @@
+ 			     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mtk_afe_i2s_priv *i2s_priv;
+--- a/mediatek/mt6789/mt6789-dai-pcm.c
++++ b/mediatek/mt6789/mt6789-dai-pcm.c
+@@ -216,8 +216,8 @@
+ 		 rate,
+ 		 rate_reg,
+-		 dai->playback_widget->active,
+-		 dai->capture_widget->active);
+-
+-	if (dai->playback_widget->active || dai->capture_widget->active)
++		 snd_soc_dai_get_widget_playback(dai)->active,
++		 snd_soc_dai_get_widget_capture(dai)->active);
++
++	if (snd_soc_dai_get_widget_playback(dai)->active || snd_soc_dai_get_widget_capture(dai)->active)
+ 		return 0;
+ 
+@@ -277,6 +277,6 @@
+ 		},
+ 		.ops = &mtk_dai_pcm_ops,
+-		.symmetric_rates = 1,
+-		.symmetric_samplebits = 1,
++		.symmetric_rate = 1,
++		.symmetric_sample_bits = 1,
+ 	},
+ };
+--- a/mediatek/mt6789/mt6789-misc-control.c
++++ b/mediatek/mt6789/mt6789-misc-control.c
+@@ -82,5 +82,5 @@
+ 			   struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -93,5 +93,5 @@
+ 			   struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -127,5 +127,5 @@
+ 				struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -138,5 +138,5 @@
+ 				struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -166,5 +166,5 @@
+ 				     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -177,5 +177,5 @@
+ 				     struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -210,5 +210,5 @@
+ 				struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	int mute = 0;
+@@ -225,5 +225,5 @@
+ 				struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct soc_enum *e = (struct soc_enum *)kcontrol->private_value;
+@@ -283,5 +283,5 @@
+ 				   struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -294,5 +294,5 @@
+ 				   struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -469,5 +469,5 @@
+ 			       struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -488,5 +488,5 @@
+ 			       struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	struct mt6789_afe_private *afe_priv = afe->platform_priv;
+@@ -562,5 +562,5 @@
+ 				      struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	int id;
+@@ -575,5 +575,5 @@
+ 				      struct snd_ctl_elem_value *ucontrol)
+ {
+-	struct snd_soc_component *cmpnt = snd_soc_kcontrol_component(kcontrol);
++	struct snd_soc_component *cmpnt = snd_kcontrol_chip(kcontrol);
+ 	struct mtk_base_afe *afe = snd_soc_component_get_drvdata(cmpnt);
+ 	int id;
+--- a/mediatek/mt6789/mt6789-mt6366.c
++++ b/mediatek/mt6789/mt6789-mt6366.c
+@@ -9,4 +9,5 @@
+ #include <linux/module.h>
+ #include <linux/pm_runtime.h>
++#include <linux/of_platform.h>
+ #include <sound/pcm_params.h>
+ #include <sound/soc.h>
+@@ -52,15 +53,4 @@
+ };
+ 
+-extern int get_type_c_hph_direction(void);
+-
+-static int type_c_hph_direction_get (struct snd_kcontrol *kcontrol,
+-				      struct snd_ctl_elem_value *ucontrol)
+-{
+-	int direction = get_type_c_hph_direction();
+-	pr_debug("%s() = %d\n", __func__, direction);
+-	ucontrol->value.integer.value[0] = direction;
+-	return 0;
+-}
+-
+ static int mt6789_spk_type_get(struct snd_kcontrol *kcontrol,
+ 			       struct snd_ctl_elem_value *ucontrol)
+@@ -98,5 +88,5 @@
+ {
+ 	struct snd_soc_dapm_context *dapm = w->dapm;
+-	struct snd_soc_card *card = dapm->card;
++	struct snd_soc_card *card = snd_soc_dapm_to_card(dapm);
+ 
+ 	dev_info(card->dev, "%s(), event %d\n", __func__, event);
+@@ -134,6 +124,5 @@
+ 	SOC_ENUM_EXT("MTK_SPK_I2S_IN_TYPE_GET", mt6789_spk_type_enum[1],
+ 		     mt6789_spk_i2s_in_type_get, NULL),
+-	SOC_SINGLE_EXT("USB Headset Direction", SND_SOC_NOPM, 0, 1, 0,
+-			type_c_hph_direction_get, NULL),
++
+ };
+ 
+@@ -149,5 +138,5 @@
+ 	unsigned int mclk_fs_ratio = 128;
+ 	unsigned int mclk_fs = rate * mclk_fs_ratio;
+-	struct snd_soc_dai *cpu_dai = asoc_rtd_to_cpu(rtd, 0);
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 
+ 	return snd_soc_dai_set_sysclk(cpu_dai,
+@@ -309,5 +298,5 @@
+ 	struct snd_soc_component *codec_component =
+ 		snd_soc_rtdcom_lookup(rtd, CODEC_MT6358_NAME);
+-	struct snd_soc_dapm_context *dapm = &rtd->card->dapm;
++	struct snd_soc_dapm_context *dapm = snd_soc_card_to_dapm(rtd->card);
+ 	struct mt6358_codec_ops ops;
+ 
+@@ -635,5 +624,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
++
+ 		SND_SOC_DAILINK_REG(playback1),
+ 	},
+@@ -644,5 +633,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
++
+ 		SND_SOC_DAILINK_REG(playback12),
+ 	},
+@@ -653,5 +642,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
++
+ 		SND_SOC_DAILINK_REG(playback2),
+ 	},
+@@ -662,5 +651,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
++
+ 		SND_SOC_DAILINK_REG(playback3),
+ 	},
+@@ -671,5 +660,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
++
+ 		SND_SOC_DAILINK_REG(playback4),
+ 	},
+@@ -680,5 +669,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
++
+ 		SND_SOC_DAILINK_REG(playback5),
+ 	},
+@@ -689,5 +678,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
++
+ 		SND_SOC_DAILINK_REG(playback6),
+ 	},
+@@ -698,5 +687,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
++
+ 		SND_SOC_DAILINK_REG(playback7),
+ 	},
+@@ -707,5 +696,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
++
+ 		SND_SOC_DAILINK_REG(playback8),
+ 	},
+@@ -716,5 +705,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture1),
+ 	},
+@@ -725,5 +714,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture2),
+ 	},
+@@ -734,5 +723,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture3),
+ 	},
+@@ -743,5 +732,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture4),
+ 	},
+@@ -752,5 +741,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture5),
+ 	},
+@@ -761,5 +750,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture6),
+ 	},
+@@ -770,5 +759,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture7),
+ 	},
+@@ -779,5 +768,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture8),
+ 	},
+@@ -788,5 +777,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture_mono_1),
+ 	},
+@@ -797,5 +786,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture_mono_2),
+ 	},
+@@ -806,5 +795,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		SND_SOC_DAILINK_REG(capture_mono_3),
+ 	},
+@@ -815,6 +804,6 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_lpbk),
+@@ -826,6 +815,6 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_fm),
+@@ -837,6 +826,6 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_speech),
+@@ -848,6 +837,6 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_sph_echo_ref),
+@@ -859,6 +848,6 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_spk_init),
+@@ -870,5 +859,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_adda_dl_i2s_out),
+@@ -880,6 +869,6 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_src1),
+@@ -891,6 +880,6 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_src_bargein),
+@@ -900,6 +889,6 @@
+ 		.name = "Primary Codec",
+ 		.no_pcm = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		.init = mt6789_mt6366_init,
+@@ -909,5 +898,5 @@
+ 		.name = "AP_DMIC",
+ 		.no_pcm = 1,
+-		.dpcm_capture = 1,
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(ap_dmic),
+@@ -915,9 +904,9 @@
+ 	{
+ 		.name = "I2S0",
+-		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_CBS_CFS
++		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_CBC_CFC
+ 			| SND_SOC_DAIFMT_GATED,
+ 		.ops = &mt6789_mt6366_i2s_ops,
+ 		.no_pcm = 1,
+-		.dpcm_capture = 1,
++
+ 		.ignore_suspend = 1,
+ 		.ignore_pmdown_time = 1,
+@@ -927,9 +916,9 @@
+ 	{
+ 		.name = "I2S1",
+-		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_CBS_CFS
++		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_CBC_CFC
+ 			| SND_SOC_DAIFMT_GATED,
+ 		.ops = &mt6789_mt6366_i2s_ops,
+ 		.no_pcm = 1,
+-		.dpcm_playback = 1,
++
+ 		.ignore_suspend = 1,
+ 		.be_hw_params_fixup = mt6789_i2s_hw_params_fixup,
+@@ -938,9 +927,9 @@
+ 	{
+ 		.name = "I2S2",
+-		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_CBS_CFS
++		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_CBC_CFC
+ 			| SND_SOC_DAIFMT_GATED,
+ 		.ops = &mt6789_mt6366_i2s_ops,
+ 		.no_pcm = 1,
+-		.dpcm_capture = 1,
++
+ 		.ignore_suspend = 1,
+ 		.be_hw_params_fixup = mt6789_i2s_hw_params_fixup,
+@@ -949,9 +938,9 @@
+ 	{
+ 		.name = "I2S3",
+-		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_CBS_CFS
++		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_CBC_CFC
+ 			| SND_SOC_DAIFMT_GATED,
+ 		.ops = &mt6789_mt6366_i2s_ops,
+ 		.no_pcm = 1,
+-		.dpcm_playback = 1,
++
+ 		.ignore_suspend = 1,
+ 		.ignore_pmdown_time = 1,
+@@ -962,6 +951,6 @@
+ 		.name = "HW Gain 1",
+ 		.no_pcm = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hw_gain1),
+@@ -970,6 +959,6 @@
+ 		.name = "HW Gain 2",
+ 		.no_pcm = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hw_gain2),
+@@ -978,6 +967,6 @@
+ 		.name = "HW_SRC_1",
+ 		.no_pcm = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hw_src1),
+@@ -986,6 +975,6 @@
+ 		.name = "HW_SRC_2",
+ 		.no_pcm = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hw_src2),
+@@ -994,5 +983,5 @@
+ 		.name = "CONNSYS_I2S",
+ 		.no_pcm = 1,
+-		.dpcm_capture = 1,
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(connsys_i2s),
+@@ -1001,6 +990,6 @@
+ 		.name = "PCM 2",
+ 		.no_pcm = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(pcm2),
+@@ -1010,5 +999,5 @@
+ 		.name = "Hostless_UL1",
+ 		.no_pcm = 1,
+-		.dpcm_capture = 1,
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_ul1),
+@@ -1017,5 +1006,5 @@
+ 		.name = "Hostless_UL2",
+ 		.no_pcm = 1,
+-		.dpcm_capture = 1,
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_ul2),
+@@ -1024,5 +1013,5 @@
+ 		.name = "Hostless_UL3",
+ 		.no_pcm = 1,
+-		.dpcm_capture = 1,
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_ul3),
+@@ -1031,5 +1020,5 @@
+ 		.name = "Hostless_UL6",
+ 		.no_pcm = 1,
+-		.dpcm_capture = 1,
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_ul6),
+@@ -1041,5 +1030,5 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_capture = 1,
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_hw_gain_aaudio),
+@@ -1051,6 +1040,6 @@
+ 			    SND_SOC_DPCM_TRIGGER_PRE},
+ 		.dynamic = 1,
+-		.dpcm_playback = 1,
+-		.dpcm_capture = 1,
++
++
+ 		.ignore_suspend = 1,
+ 		SND_SOC_DAILINK_REG(hostless_src_aaudio),
+@@ -1132,4 +1121,5 @@
+ 	struct snd_soc_card *card = &mt6789_mt6366_soc_card;
+ 	struct device_node *platform_node, *spk_node;
++	struct platform_device *afe_pdev;
+ 	int ret, i;
+ 	struct snd_soc_dai_link *dai_link;
+@@ -1219,5 +1209,16 @@
+ 			__func__, ret);
+ 
++	/* DAPM reads the volatile AUD_PAD_TOP while binding the card. */
++	afe_pdev = of_find_device_by_node(platform_node);
++	if (!afe_pdev)
++		return -EPROBE_DEFER;
++	ret = pm_runtime_resume_and_get(&afe_pdev->dev);
++	if (ret < 0) {
++		put_device(&afe_pdev->dev);
++		return ret;
++	}
+ 	ret = devm_snd_soc_register_card(&pdev->dev, card);
++	pm_runtime_put(&afe_pdev->dev);
++	put_device(&afe_pdev->dev);
+ 	if (ret)
+ 		dev_err(&pdev->dev, "%s snd_soc_register_card fail %d\n",
