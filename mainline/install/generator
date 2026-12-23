@@ -3,10 +3,10 @@
 # The 5.10 and RAM-only boots continue to use their own unit configuration.
 set -eu
 case " $(cat /proc/cmdline) " in *' yunluo.installed=1 '*) ;; *) exit 0 ;; esac
-[ "$(uname -r)" = 7.4.0-yunluo-mainline-13 ] || exit 0
+[ "$(uname -r)" = 7.4.0-yunluo-mainline-14 ] || exit 0
 grep -aq 'xiaomi,yunluo' /sys/firmware/devicetree/base/compatible || exit 0
 early=$2
-base=/usr/lib/yunluo-mainline-13
+base=/usr/lib/yunluo-mainline-14
 mkdir -p "$early/multi-user.target.wants" "$early/gdm.service.d" \
     "$early/systemd-modules-load.service.d" "$early/ssh.service.d"
 for unit in yunluo-touch yunluo-gpu yunluo-audio yunluo-camera yunluo-motion \

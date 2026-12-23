@@ -2,6 +2,7 @@
 /* Redmi Pad: the AP owns SPI2 while the Android sensor hub is offline. */
 #include <linux/delay.h>
 #include <linux/iio/iio.h>
+#include <linux/input.h>
 #include <linux/module.h>
 #include <linux/pm_runtime.h>
 #include <linux/spi/spi.h>
@@ -148,6 +149,30 @@ static void bma_stop(void *ptr)
 		bma_suspend(dev);
 }
 
+static int bma_register_tablet_mode(struct device *dev)
+{
+	struct input_dev *tablet;
+	int ret;
+
+	/* This board has no keyboard-dock tablet switch. Without one, Mutter
+	 * clears touch-mode whenever a mouse is present and hides rotation.
+	 * Expose the always-on slate mode as a standard input switch.
+	 */
+	tablet = devm_input_allocate_device(dev);
+	if (!tablet)
+		return -ENOMEM;
+	tablet->name = "yunluo-tablet-mode";
+	tablet->phys = "yunluo-tablet-mode/input0";
+	tablet->id.bustype = BUS_HOST;
+	__set_bit(EV_SW, tablet->evbit);
+	__set_bit(SW_TABLET_MODE, tablet->swbit);
+	input_report_switch(tablet, SW_TABLET_MODE, 1);
+	ret = input_register_device(tablet);
+	if (ret)
+		dev_err_probe(dev, ret, "failed to register tablet mode switch\n");
+	return ret;
+}
+
 static int bma_probe(struct spi_device *spi)
 {
 	struct device *dev = &spi->dev;
@@ -199,6 +224,9 @@ static int bma_probe(struct spi_device *spi)
 	ret = devm_add_action_or_reset(dev, bma_stop, dev);
 	if (ret)
 		return ret;
+	ret = bma_register_tablet_mode(dev);
+	if (ret)
+		return ret;
 	return devm_iio_device_register(dev, indio);
 }
 
@@ -225,4 +253,4 @@ static struct spi_driver bma_driver = {
 };
 module_spi_driver(bma_driver);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Redmi Pad Bosch BMA4xy SPI accelerometer");
+MODULE_DESCRIPTION("Redmi Pad Bosch BMA4xy accelerometer and tablet mode");

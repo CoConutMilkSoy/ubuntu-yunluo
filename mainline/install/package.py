@@ -13,7 +13,7 @@ ROOT = HERE.parents[1]
 UBUNTU = HERE.parent / "ubuntu"
 OUT = ROOT / "build/mainline/ubuntu"
 OBJ = OUT / "linux"
-RELEASE = "7.4.0-yunluo-mainline-13"
+RELEASE = "7.4.0-yunluo-mainline-14"
 
 
 def sha(p):
@@ -33,7 +33,7 @@ def package(dest, build_id):
         lib.mkdir(parents=True)
         (root / "lib").symlink_to("usr/lib")
         modules = lib / "modules" / RELEASE
-        base = lib / "yunluo-mainline-13"
+        base = lib / "yunluo-mainline-14"
         base.mkdir()
         assert (OBJ / "include/config/kernel.release").read_text().strip() == RELEASE
         order = (OBJ / "modules.order").read_text().splitlines()
@@ -84,7 +84,7 @@ def package(dest, build_id):
                   "bt_bridge_syncfix.py", "wait.sh"):
             install_file(ROOT / "packaging/radio" / f, base / f, 0o755)
         install_file(UBUNTU / "lid-backlight.py", base / "lid-backlight.py")
-        install_file(HERE / "generator", lib / "systemd/system-generators/yunluo-mainline-13", 0o755)
+        install_file(HERE / "generator", lib / "systemd/system-generators/yunluo-mainline-14", 0o755)
         install_file(HERE / "shell.conf",
                      lib / "systemd/user/org.gnome.Shell@.service.d/101-yunluo-redraw.conf")
         for unit in (HERE / "units").glob("*.service"):
@@ -92,7 +92,7 @@ def package(dest, build_id):
         wifi = (UBUNTU / "wifi-up").read_text()
         assert "/usr/lib/yunluo-mainline-test/radio" in wifi
         (base / "wifi-up").write_text(wifi.replace("/usr/lib/yunluo-mainline-test/radio",
-                                                   "/usr/lib/yunluo-mainline-13"))
+                                                   "/usr/lib/yunluo-mainline-14"))
         usb = (UBUNTU / "usb-debug").read_text().split("step=sshd\n")[0]
         assert "report network" in usb and "insmod /usr/lib/yunluo-mainline-test/mediatek.ko" in usb
         usb = usb.replace("insmod /usr/lib/yunluo-mainline-test/mediatek.ko", "modprobe mediatek")

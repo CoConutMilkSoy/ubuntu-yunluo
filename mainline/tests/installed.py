@@ -44,18 +44,18 @@ test "$(cat /proc/1/comm)" = systemd
 systemctl -q is-active systemd-remount-fs.service
 test "$(findmnt -n -o FSTYPE /)" = ext4
 test "$(findmnt -n -o SOURCE /)" = /dev/vda1
-test "$(uname -r)" = 7.4.0-yunluo-mainline-13
+test "$(uname -r)" = 7.4.0-yunluo-mainline-14
 cd /
-sha256sum --quiet -c /usr/lib/yunluo-mainline-13/SHA256SUMS
+sha256sum --quiet -c /usr/lib/yunluo-mainline-14/SHA256SUMS
 for module in wlan_drv_gen4m_6789 yun-isp yun-sensors yun_camera mtk_iommu mtk-smi yunluo-bma4xy mt6779-keypad mtk-pmic-keys mt6789-mt6366; do
     modprobe --show-depends "$module" >/dev/null
 done
 test ! -e /run/systemd/generator.early/yunluo-mainline-platform.service
 if test -f /var/lib/test-yunluo-persistence; then
-    cmp /var/lib/test-yunluo-persistence /usr/lib/yunluo-mainline-13/build-id
+    cmp /var/lib/test-yunluo-persistence /usr/lib/yunluo-mainline-14/build-id
     echo 'YUNLUO_QA readback-ok'
 else
-    cp /usr/lib/yunluo-mainline-13/build-id /var/lib/test-yunluo-persistence
+    cp /usr/lib/yunluo-mainline-14/build-id /var/lib/test-yunluo-persistence
     sync
     echo 'YUNLUO_QA written'
 fi
