@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+[ "$1" = wlan0 ] || exit 0
+case "$2" in
+    up|dhcp4-change|reapply) systemctl --no-block restart yunluo-wifi-ssh.service ;;
+    down) systemctl --no-block stop yunluo-wifi-ssh.service ;;
+esac

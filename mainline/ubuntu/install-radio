@@ -1,0 +1,76 @@
+#!/yunluo/sh
+# SPDX-License-Identifier: GPL-3.0-only
+set -eu
+units=/newroot/etc/systemd/system
+probe=/usr/lib/yunluo-mainline-test
+cp -r /yunluo/radio "/newroot$probe/"
+mkdir -p /newroot/etc/NetworkManager/dispatcher.d "$units/multi-user.target.wants"
+cp /yunluo/radio/wifi-dispatch /newroot/etc/NetworkManager/dispatcher.d/90-yunluo-wifi
+chmod 755 /newroot/etc/NetworkManager/dispatcher.d/90-yunluo-wifi
+cat > "$units/yunluo-mainline-radio.service" <<UNIT
+[Unit]
+Description=MT6789 WMT and Wi-Fi (mainline development)
+After=NetworkManager.service yunluo-usb-debug.service
+ConditionPathExists=!/etc/yunluo-radio.disabled
+[Service]
+RuntimeDirectory=yun-radio
+ExecStart=$probe/radio/radio-init
+ExecStartPost=$probe/radio/wifi-up
+TimeoutStartSec=220
+UNIT
+# Start asynchronously. GDM and the recovery timer must not wait for WMT.
+cat > "$units/yunluo-mainline-radio.timer" <<UNIT
+[Unit]
+Description=Start Wi-Fi after graphical boot
+[Timer]
+OnBootSec=35
+AccuracySec=1s
+UNIT
+ln -s ../yunluo-mainline-radio.timer "$units/multi-user.target.wants/"
+cat > "$units/yunluo-wifi-ssh.service" <<UNIT
+[Unit]
+Description=Key-only SSH on the active wlan0 address
+After=systemd-user-sessions.service
+[Service]
+RuntimeDirectory=sshd
+ExecStart=$probe/radio/wifi-ssh
+UNIT
+cat > "$units/yunluo-mainline-bt.service" <<UNIT
+[Unit]
+Description=MT6631 Bluetooth transport
+Requires=yunluo-mainline-radio.service
+After=yunluo-mainline-radio.service
+[Service]
+ExecStart=$probe/radio/bt-init
+UNIT
+mkdir -p "$units/yunluo-mainline-radio.service.wants"
+ln -s ../yunluo-mainline-bt.service "$units/yunluo-mainline-radio.service.wants/"
+cat > "$units/yunluo-mainline-platform.service" <<UNIT
+[Unit]
+Description=MT6789 CPU performance domains, PMIC and Mali GPU
+After=systemd-udevd.service
+Before=gdm.service
+[Service]
+Type=oneshot
+ExecStart=$probe/radio/platform-init
+RemainAfterExit=yes
+TimeoutStartSec=30
+UNIT
+cat > "$units/gdm.service.d/99-mainline.conf" <<UNIT
+[Unit]
+Wants=yunluo-mainline-platform.service
+After=yunluo-mainline-platform.service
+[Service]
+EnvironmentFile=-/run/yunluo-graphics
+UNIT
+cat > "$units/yunluo-mainline-lid.service" <<UNIT
+[Unit]
+Description=Yunluo cover and KTZ8866 backlight
+After=systemd-logind.service yunluo-mainline-platform.service
+ConditionPathExists=/sys/class/backlight/yunluo-panel/bl_power
+[Service]
+ExecStart=/usr/bin/python3 -I -B -u $probe/radio/lid-backlight.py
+Restart=on-failure
+RestartSec=5
+UNIT
+ln -s ../yunluo-mainline-lid.service "$units/multi-user.target.wants/"

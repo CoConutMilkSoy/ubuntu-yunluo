@@ -1,0 +1,426 @@
+--- a/Kbuild
++++ b/Kbuild
+@@ -89,5 +89,5 @@
+ 
+ 
+-ccflags-y += -Werror $(call cc-disable-warning,unused-but-set-variable)
++ccflags-y +=  $(call cc-disable-warning,unused-but-set-variable)
+ 
+ ifeq ($(CONFIG_MTK_COMBO_CHIP_MT6628),y)
+@@ -147,5 +147,5 @@
+ endif
+ 
+-KO_CODE_PATH := $(if $(filter /%,$(src)),,$(srctree)/)$(src)
++KO_CODE_PATH := $(abspath $(src))
+ 
+ ccflags-y += -I$(KO_CODE_PATH)/common_main/linux/include
+@@ -260,5 +260,4 @@
+ $(MODULE_NAME)-objs += common_main/linux/bgw_desense.o
+ $(MODULE_NAME)-objs += common_main/linux/wmt_idc.o
+-$(MODULE_NAME)-objs += common_main/linux/stp_uart.o
+ $(MODULE_NAME)-objs += common_main/linux/wmt_dbg.o
+ $(MODULE_NAME)-objs += common_main/linux/stp_dbg.o
+--- a/common_detect/drv_init/common_drv_init.c
++++ b/common_detect/drv_init/common_drv_init.c
+@@ -42,8 +42,4 @@
+ 	WMT_DETECT_PR_DBG("COMBO COMMON driver init, i_ret:%d\n", i_ret);
+ 
+-	/* STP-UART driver init */
+-	i_ret_tmp = mtk_wcn_stp_uart_drv_init();
+-	i_ret += i_ret_tmp;
+-	WMT_DETECT_PR_DBG("STP-UART driver init, i_ret:%d\n", i_ret);
+ 
+ 	/* STP-SDIO driver init */
+--- a/common_detect/wmt_detect.c
++++ b/common_detect/wmt_detect.c
+@@ -331,5 +331,5 @@
+ 	}
+ 
+-	pDetectClass = class_create(THIS_MODULE, WMT_DETECT_DEVICE_NAME);
++	pDetectClass = class_create(WMT_DETECT_DEVICE_NAME);
+ 	if (IS_ERR(pDetectClass)) {
+ 		WMT_DETECT_PR_ERR("class create fail, error code(%ld)\n", PTR_ERR(pDetectClass));
+--- a/common_detect/wmt_gpio.c
++++ b/common_detect/wmt_gpio.c
+@@ -315,6 +315,5 @@
+ 	if (gpio_ctrl_info.pinctrl_info) {
+ 		for (i = 0; i < GPIO_PIN_ID_MAX; i++) {
+-			gpio_ctrl_info.gpio_ctrl_state[i].gpio_num = of_get_named_gpio(node,
+-					gpio_pin_name[i], 0);
++			gpio_ctrl_info.gpio_ctrl_state[i].gpio_num = DEFAULT_PIN_ID /* integrated CONSYS has no discrete combo pins */;
+ 			if (gpio_ctrl_info.gpio_ctrl_state[i].gpio_num < 0)
+ 				gpio_ctrl_info.gpio_ctrl_state[i].gpio_num = DEFAULT_PIN_ID;
+--- a/common_detect/wmt_gpio.h
++++ b/common_detect/wmt_gpio.h
+@@ -17,5 +17,5 @@
+ 
+ #include <linux/of.h>
+-#include <linux/of_gpio.h>
++#include <linux/gpio/consumer.h>
+ #include <linux/pinctrl/consumer.h>
+ #include <linux/pinctrl/pinctrl.h>
+--- a/common_main/linux/fw_log_wmt.c
++++ b/common_main/linux/fw_log_wmt.c
+@@ -137,5 +137,5 @@
+ 	}
+ 
+-	fw_log_wmt_class = class_create(THIS_MODULE, DRIVER_NAME);
++	fw_log_wmt_class = class_create(DRIVER_NAME);
+ 	if (IS_ERR(fw_log_wmt_class)) {
+ 		pr_err("class_create fail\n");
+--- a/common_main/linux/include/osal.h
++++ b/common_main/linux/include/osal.h
+@@ -140,5 +140,5 @@
+ #define GET_HANDLER_DATA(arg, data) \
+ do { \
+-	P_OSAL_TIMER osal_timer = from_timer(osal_timer, arg, timer); \
++	P_OSAL_TIMER osal_timer = timer_container_of(osal_timer, arg, timer); \
+ 	data = osal_timer->timeroutHandlerData; \
+ } while (0)
+--- a/common_main/linux/osal.c
++++ b/common_main/linux/osal.c
+@@ -121,10 +121,14 @@
+ PINT8 osal_strcpy(PINT8 dst, const PINT8 src)
+ {
+-	return strncpy(dst, src, strlen(src)+1);
++	return memcpy(dst, src, strlen(src) + 1);
+ }
+ 
+ PINT8 osal_strncpy(PINT8 dst, const PINT8 src, UINT32 len)
+ {
+-	return strncpy(dst, src, len);
++	size_t n = strnlen(src, len);
++
++	memcpy(dst, src, n);
++	memset(dst + n, 0, len - n);
++	return dst;
+ }
+ 
+@@ -853,5 +857,5 @@
+ 	struct timer_list *timer = &pTimer->timer;
+ 
+-	del_timer(timer);
++	timer_delete(timer);
+ 	return 0;
+ }
+@@ -861,5 +865,5 @@
+ 	struct timer_list *timer = &pTimer->timer;
+ 
+-	del_timer_sync(timer);
++	timer_delete_sync(timer);
+ 	return 0;
+ }
+--- a/common_main/linux/wmt_alarm.c
++++ b/common_main/linux/wmt_alarm.c
+@@ -65,5 +65,5 @@
+ }
+ 
+-static enum alarmtimer_restart alarm_timer_handler(struct alarm *alarm,
++static void alarm_timer_handler(struct alarm *alarm,
+ 	ktime_t now)
+ {
+@@ -74,9 +74,9 @@
+ 	schedule_work(&g_wmt_alarm.dmp_info_worker);
+ 	kt = ktime_set(g_wmt_alarm.alarm_sec, 0);
+-	alarm_start_relative(&g_wmt_alarm.alarm_timer, kt);
++	alarm_start_timer(&g_wmt_alarm.alarm_timer, kt, true);
+ 
+ 	spin_unlock_irqrestore(&g_wmt_alarm.alarm_lock, g_wmt_alarm.flags);
+ 
+-	return ALARMTIMER_NORESTART;
++	return;
+ }
+ 
+@@ -87,5 +87,5 @@
+ 	g_wmt_alarm.alarm_sec = sec;
+ 	kt = ktime_set(g_wmt_alarm.alarm_sec, 0);
+-	alarm_start_relative(&g_wmt_alarm.alarm_timer, kt);
++	alarm_start_timer(&g_wmt_alarm.alarm_timer, kt, true);
+ 	g_wmt_alarm.alarm_state = WMT_ALARM_STATE_ENABLE;
+ 
+--- a/common_main/linux/wmt_dev.c
++++ b/common_main/linux/wmt_dev.c
+@@ -51,5 +51,5 @@
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
+ #include <linux/of.h>
+-#include "mtk_disp_notify.h"
++#include <linux/suspend.h>
+ #else
+ #include <linux/fb.h>
+@@ -224,16 +224,5 @@
+ static INT32 wmt_fb_notifier_callback(struct notifier_block *nb, ULONG value, PVOID v)
+ {
+-	int data = 0;
+-
+-	if (!v)
+-		return 0;
+-
+-	data = *(int *)v;
+-
+-	WMT_DBG_FUNC("wmt_fb_notifier_callback\n");
+-
+-	if (value == MTK_DISP_EVENT_BLANK) {
+-		pr_info("%s+\n", __func__);
+-		if (data == MTK_DISP_BLANK_UNBLANK) {
++	if (value == PM_POST_SUSPEND) {
+ 			atomic_set(&g_es_lr_flag_for_quick_sleep, 0);
+ 			atomic_set(&g_es_lr_flag_for_lpbk_onoff, 1);
+@@ -244,5 +233,5 @@
+ 			else
+ 				schedule_work(&gPwrOnOffWork);
+-		} else if (data == MTK_DISP_BLANK_POWERDOWN) {
++		} else if (value == PM_SUSPEND_PREPARE) {
+ 			atomic_set(&g_es_lr_flag_for_quick_sleep, 1);
+ 			atomic_set(&g_es_lr_flag_for_lpbk_onoff, 0);
+@@ -250,11 +239,6 @@
+ 			WMT_WARN_FUNC("@@@@@@@@@@wmt enter early POWERDOWN @@@@@@@@@@@@@@\n");
+ 			schedule_work(&gPwrOnOffWork);
+-		} else {
+-			WMT_WARN_FUNC("@@@@@@@@@@data(%d) is not UNBLANK or POWERDOWN @@@@@@@@@@@@@@\n", data);
+-		}
+-		pr_info("%s-\n", __func__);
+-	}
+-
+-	return 0;
++	}
++	return NOTIFY_DONE;
+ }
+ #else
+@@ -1532,5 +1516,5 @@
+ 	P_CONSYS_EMI_ADDR_INFO emiInfo = mtk_wcn_consys_soc_get_emi_phy_add();
+ 
+-	pVma->vm_flags &= ~(VM_WRITE | VM_MAYWRITE);
++	vm_flags_clear(pVma, VM_WRITE | VM_MAYWRITE);
+ 	WMT_INFO_FUNC("WMT_mmap start:%lu end:%lu size: %lu buffer id=%lu\n",
+ 		pVma->vm_start, pVma->vm_end,
+@@ -1640,5 +1624,5 @@
+ 
+ #if WMT_CREATE_NODE_DYNAMIC
+-	wmt_class = class_create(THIS_MODULE, "stpwmt");
++	wmt_class = class_create("stpwmt");
+ 	if (IS_ERR(wmt_class))
+ 		goto error;
+@@ -1705,5 +1689,5 @@
+ 	wmt_fb_notifier.notifier_call = wmt_fb_notifier_callback;
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
+-	ret = mtk_disp_notifier_register("wmt_driver", &wmt_fb_notifier);
++	ret = register_pm_notifier(&wmt_fb_notifier);
+ #else
+ 	ret = fb_register_client(&wmt_fb_notifier);
+@@ -1719,5 +1703,4 @@
+ 	/* called in do_common_drv_init() */
+ #else
+-	mtk_wcn_stp_uart_drv_init();
+ 	mtk_wcn_stp_sdio_drv_init();
+ #endif
+@@ -1767,5 +1750,5 @@
+ #else
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
+-	mtk_disp_notifier_unregister(&wmt_fb_notifier);
++	unregister_pm_notifier(&wmt_fb_notifier);
+ #else
+ 	fb_unregister_client(&wmt_fb_notifier);
+@@ -1774,5 +1757,4 @@
+ 
+ 	wmt_dev_patch_info_free();
+-	mtk_wcn_stp_uart_drv_exit();
+ 	mtk_wcn_stp_sdio_drv_exit();
+ 
+--- a/common_main/platform/mt6789.c
++++ b/common_main/platform/mt6789.c
+@@ -45,5 +45,5 @@
+ 
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
+-#include <soc/mediatek/emi.h>
++
+ #else
+ #include <memory/mediatek/emi.h>
+@@ -494,16 +494,16 @@
+ {
+ #if CONSYS_PMIC_CTRL_ENABLE
+-	reg_VCN18 = regulator_get(&pdev->dev, "vcn18");
+-	if (!reg_VCN18)
+-		WMT_PLAT_PR_INFO("Regulator_get VCN_1V8 fail\n");
+-	reg_VCN28 = regulator_get(&pdev->dev, "vcn28");
+-	if (!reg_VCN28)
+-		WMT_PLAT_PR_INFO("Regulator_get VCN_2V8 fail\n");
+-	reg_VCN33_BT = regulator_get(&pdev->dev, "vcn33_bt");
+-	if (!reg_VCN33_BT)
+-		WMT_PLAT_PR_INFO("Regulator_get VCN33_BT fail\n");
+-	reg_VCN33_WIFI = regulator_get(&pdev->dev, "vcn33_wifi");
+-	if (!reg_VCN33_WIFI)
+-		WMT_PLAT_PR_INFO("Regulator_get VCN33_WIFI fail\n");
++	reg_VCN18 = devm_regulator_get(&pdev->dev, "vcn18");
++	if (IS_ERR(reg_VCN18))
++		return PTR_ERR(reg_VCN18);
++	reg_VCN28 = devm_regulator_get(&pdev->dev, "vcn28");
++	if (IS_ERR(reg_VCN28))
++		return PTR_ERR(reg_VCN28);
++	reg_VCN33_BT = devm_regulator_get(&pdev->dev, "vcn33_bt");
++	if (IS_ERR(reg_VCN33_BT))
++		return PTR_ERR(reg_VCN33_BT);
++	reg_VCN33_WIFI = devm_regulator_get(&pdev->dev, "vcn33_wifi");
++	if (IS_ERR(reg_VCN33_WIFI))
++		return PTR_ERR(reg_VCN33_WIFI);
+ #endif
+ 
+@@ -571,9 +571,7 @@
+ 
+ 	if (enable) {
+-		ret = pm_runtime_get_sync(&(pdev->dev));
+-		if (ret)
+-			WMT_PLAT_PR_INFO("pm_runtime_get_sync() fail(%d)\n", ret);
+-		else
+-			WMT_PLAT_PR_INFO("pm_runtime_get_sync() CONSYS ok\n");
++		ret = pm_runtime_resume_and_get(&pdev->dev);
++		if (ret < 0)
++			return ret;
+ 
+ 		ret = device_init_wakeup(&(pdev->dev), true);
+--- a/common_main/platform/mtk_wcn_consys_hw.c
++++ b/common_main/platform/mtk_wcn_consys_hw.c
+@@ -42,5 +42,5 @@
+ #include <linux/of_reserved_mem.h>
+ #include <linux/pinctrl/consumer.h>
+-#include <linux/of_gpio.h>
++#include <linux/gpio/consumer.h>
+ #include <connectivity_build_in_adapter.h>
+ #include "wmt_lib.h"
+@@ -74,5 +74,5 @@
+ */
+ static INT32 mtk_wmt_probe(struct platform_device *pdev);
+-static INT32 mtk_wmt_remove(struct platform_device *pdev);
++static void mtk_wmt_remove(struct platform_device *pdev);
+ static int mtk_wmt_suspend(void);
+ static int mtk_wmt_resume(void);
+@@ -175,6 +175,6 @@
+ #endif
+ 
+-static int wmt_thermal_get_temp_cb(void *data, int *temp);
+-static const struct thermal_zone_of_device_ops tz_wmt_thermal_ops = {
++static int wmt_thermal_get_temp_cb(struct thermal_zone_device *tz, int *temp);
++static const struct thermal_zone_device_ops tz_wmt_thermal_ops = {
+ 	.get_temp = wmt_thermal_get_temp_cb,
+ };
+@@ -295,35 +295,5 @@
+ }
+ 
+-static int wmt_allocate_connsys_emi_by_lk2(struct platform_device *pdev)
+-{
+-#ifdef ALLOCATE_CONNSYS_EMI_FROM_KO
+-	struct device_node *node;
+-	unsigned int phy_addr = 0;
+-	unsigned int phy_size = 0;
+-
+-	node = pdev->dev.of_node;
+-	if (!node) {
+-		WMT_PLAT_PR_INFO("%s: unable to get consys node\n", __func__);
+-		return -1;
+-	}
+-
+-	if (of_property_read_u32(node, "emi-addr", &phy_addr)) {
+-		WMT_PLAT_PR_INFO("%s: unable to get emi_addr\n", __func__);
+-		return -1;
+-	}
+-
+-	if (of_property_read_u32(node, "emi-size", &phy_size)) {
+-		WMT_PLAT_PR_INFO("%s: unable to get emi_size\n", __func__);
+-		return -1;
+-	}
+-
+-	WMT_PLAT_PR_INFO("%s emi_addr %x, emi_size %x\n", __func__, phy_addr, phy_size);
+-	gConEmiPhyBase = phy_addr;
+-	gConEmiSize = phy_size;
+-#endif
+-	return 0;
+-}
+-
+-static int wmt_thermal_get_temp_cb(void *data, int *temp)
++static int wmt_thermal_get_temp_cb(struct thermal_zone_device *tz, int *temp)
+ {
+ #define MAX_PRINT_TEMP     70000 /* Max temperature for print log */
+@@ -349,5 +319,5 @@
+ 
+ 	/* register thermal zone */
+-	tz = devm_thermal_zone_of_sensor_register(
++	tz = devm_thermal_of_zone_register(
+ 		&pdev->dev, 0, NULL, &tz_wmt_thermal_ops);
+ 
+@@ -382,6 +352,7 @@
+ 	}
+ 
+-	if (wmt_allocate_connsys_emi(pdev) < 0)
+-		wmt_allocate_connsys_emi_by_lk2(pdev);
++	if (wmt_allocate_connsys_emi(pdev) < 0 ||
++	    gConEmiPhyBase != 0x7d000000 || gConEmiSize != 0x500000)
++		return -EINVAL;
+ 
+ 	wmt_thermal_register(pdev);
+@@ -445,6 +416,11 @@
+ 	mtk_wcn_get_regmap(pdev);
+ #endif
+-	if (wmt_consys_ic_ops->consys_ic_pmic_get_from_dts)
+-		wmt_consys_ic_ops->consys_ic_pmic_get_from_dts(pdev);
++	if (!g_regmap)
++		return -EPROBE_DEFER;
++	if (wmt_consys_ic_ops->consys_ic_pmic_get_from_dts) {
++		iRet = wmt_consys_ic_ops->consys_ic_pmic_get_from_dts(pdev);
++		if (iRet)
++			return iRet;
++	}
+ 
+ 	consys_pinctrl = devm_pinctrl_get(&pdev->dev);
+@@ -470,5 +446,5 @@
+ 	}
+ 
+-	wifi_ant_swap_gpio_pin_num = of_get_named_gpio(pdev->dev.of_node, "wifi_ant_swap_gpio", 0);
++	wifi_ant_swap_gpio_pin_num = -ENOENT /* Yunluo has no antenna switch GPIO */;
+ 	WMT_PLAT_PR_INFO("ant swap pin number:%d\n", wifi_ant_swap_gpio_pin_num);
+ 
+@@ -489,5 +465,5 @@
+ }
+ 
+-static INT32 mtk_wmt_remove(struct platform_device *pdev)
++static void mtk_wmt_remove(struct platform_device *pdev)
+ {
+ 	if (wmt_consys_ic_ops->consys_ic_need_store_pdev) {
+@@ -510,5 +486,4 @@
+ 
+ 	atomic_set(&g_probe_called, 0);
+-	return 0;
+ }
+ 
+--- a/debug_utility/connsys_debug_utility.c
++++ b/debug_utility/connsys_debug_utility.c
+@@ -133,5 +133,5 @@
+ /* connlog when suspend */
+ static int connlog_alarm_init(void);
+-static enum alarmtimer_restart alarm_timer_handler(struct alarm *alarm, ktime_t);
++static void alarm_timer_handler(struct alarm *alarm, ktime_t);
+ static inline bool connlog_is_alarm_enable(void);
+ static int connlog_set_alarm_timer(void);
+@@ -559,5 +559,5 @@
+ 
+ 	kt = ktime_set(gDev.log_alarm.alarm_sec, 0);
+-	alarm_start_relative(&gDev.log_alarm.alarm_timer, kt);
++	alarm_start_timer(&gDev.log_alarm.alarm_timer, kt, true);
+ 
+ 	pr_info("[connsys_log_alarm] alarm timer enabled timeout=[%d]", gDev.log_alarm.alarm_sec);
+@@ -681,5 +681,5 @@
+ *  void
+ *****************************************************************************/
+-static enum alarmtimer_restart alarm_timer_handler(struct alarm *alarm,
++static void alarm_timer_handler(struct alarm *alarm,
+ 	ktime_t now)
+ {
+@@ -698,8 +698,8 @@
+ 	spin_lock_irqsave(&gDev.log_alarm.alarm_lock, gDev.log_alarm.flags);
+ 	kt = ktime_set(gDev.log_alarm.alarm_sec, 0);
+-	alarm_start_relative(&gDev.log_alarm.alarm_timer, kt);
++	alarm_start_timer(&gDev.log_alarm.alarm_timer, kt, true);
+ 	spin_unlock_irqrestore(&gDev.log_alarm.alarm_lock, gDev.log_alarm.flags);
+ 
+-	return ALARMTIMER_NORESTART;
++	return;
+ }
+ 

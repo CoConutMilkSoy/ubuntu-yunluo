@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Run from the temporary development overlay, independently of USB recovery.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /usr/lib/yunluo-mainline-test/radio
+sha256sum --quiet -c SHA256SUMS
+# Wait until GDM, touch and the wired debug service are available. This also
+# avoids enabling late PMIC consumers before the core's unused-rail cleanup.
+for n in $(seq 1 145); do
+    [ ! -e ../ready ] || break
+    sleep 1
+done
+test -e ../ready
+test ! -e /etc/yunluo-radio.disabled
+test -d /sys/bus/platform/devices/18002000.consys
+test -d /sys/bus/platform/devices/18000000.wifi
+install -m644 regulatory.db regulatory.db.p7s /lib/firmware/
+for name in rfkill cfg80211 mmc_core; do
+    insmod "./$name.ko"
+done
+test -L /sys/bus/platform/devices/mt6358-regulator/driver
+for name in btif_drv connadp wmt_drv; do
+    insmod "./$name.ko"
+done
+python3 -I wmt_loader.py
+python3 -I wmt_common_init.py
+insmod ./wmt_chrdev_wifi.ko
+insmod ./wlan_drv_gen4m_6789.ko
+test -c /dev/wmtWifi
+exec python3 -I -u wmt_launcher.py

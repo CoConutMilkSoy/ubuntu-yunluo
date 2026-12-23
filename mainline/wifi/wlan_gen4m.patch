@@ -1,0 +1,911 @@
+--- a/Makefile
++++ b/Makefile
+@@ -71,5 +71,5 @@
+ ccflags-y += -DCFG_SUPPORT_TSF_USING_BOOTTIME=1
+ ccflags-y += -DARP_MONITER_ENABLE=1
+-ccflags-y += -Werror $(call cc-disable-warning, unused-but-set-variable)
++ccflags-y += $(call cc-disable-warning, unused-but-set-variable)
+ #ccflags-y:=$(filter-out -U$(WLAN_CHIP_ID),$(ccflags-y))
+ #ccflags-y += -DLINUX -D$(WLAN_CHIP_ID)
+--- a/common/wlan_lib.c
++++ b/common/wlan_lib.c
+@@ -9276,5 +9276,5 @@
+ 
+ 	cmd_v1.itemStringLength = args_size[ED_STRING_SITE];
+-	strncpy(cmd_v1.itemString, args[ED_STRING_SITE],
++	kalStrnCpy(cmd_v1.itemString, args[ED_STRING_SITE],
+ 		cmd_v1.itemStringLength);
+ 	DBGLOG(INIT, INFO, "itemString:");
+@@ -9333,5 +9333,5 @@
+ 	} else if (cmd_v1.itemType == ITEM_TYPE_STR) {
+ 		cmd_v1.itemValueLength = args_size[ED_VALUE_SITE];
+-		strncpy(cmd_v1.itemValue, args[ED_VALUE_SITE],
++		kalStrnCpy(cmd_v1.itemValue, args[ED_VALUE_SITE],
+ 			cmd_v1.itemValueLength);
+ 	}
+@@ -13558,5 +13558,5 @@
+ {
+ #if KERNEL_VERSION(4, 15, 0) <= LINUX_VERSION_CODE
+-	struct GLUE_INFO *prGlueInfo = from_timer(prGlueInfo, timer, rTpeTimer);
++	struct GLUE_INFO *prGlueInfo = timer_container_of(prGlueInfo, timer, rTpeTimer);
+ #else
+ 	struct GLUE_INFO *prGlueInfo = (struct GLUE_INFO *)ulData;
+@@ -13624,5 +13624,5 @@
+ 		return;
+ 
+-	del_timer_sync(&(prGlueInfo->rTpeTimer));
++	timer_delete_sync(&(prGlueInfo->rTpeTimer));
+ }
+ 
+@@ -13709,5 +13709,5 @@
+ 			/* Timeout already, flush out directly. */
+ 			if (timer_pending(&prGlueInfo->rTpeTimer))
+-				del_timer(&prGlueInfo->rTpeTimer);
++				timer_delete(&prGlueInfo->rTpeTimer);
+ 			wlanTpeFlush(prGlueInfo);
+ 			kalSetEvent(prGlueInfo);
+--- a/nic/nic_tx.c
++++ b/nic/nic_tx.c
+@@ -5223,5 +5223,5 @@
+ #if KERNEL_VERSION(4, 15, 0) <= LINUX_VERSION_CODE
+ 	struct ADAPTER *prAdapter =
+-		from_timer(prAdapter, timer, rTxDirectSkbTimer);
++		timer_container_of(prAdapter, timer, rTxDirectSkbTimer);
+ 	struct GLUE_INFO *prGlueInfo = prAdapter->prGlueInfo;
+ #else
+@@ -5254,5 +5254,5 @@
+ #if KERNEL_VERSION(4, 15, 0) <= LINUX_VERSION_CODE
+ 	struct ADAPTER *prAdapter =
+-		from_timer(prAdapter, timer, rTxDirectHifTimer);
++		timer_container_of(prAdapter, timer, rTxDirectHifTimer);
+ 	struct GLUE_INFO *prGlueInfo = prAdapter->prGlueInfo;
+ #else
+--- a/os/linux/gl_cfg80211.c
++++ b/os/linux/gl_cfg80211.c
+@@ -2519,5 +2519,5 @@
+ 			return -EINVAL;
+ 
+-		*cookie = prGlueInfo->u8Cookie++;
++		/* cfg80211 supplies the cookie. */
+ 
+ 		prMsgChnlReq = cnmMemAlloc(prGlueInfo->prAdapter,
+@@ -2647,5 +2647,5 @@
+ 		ASSERT(prGlueInfo);
+ 
+-		*cookie = prGlueInfo->u8Cookie++;
++		/* cfg80211 supplies the cookie. */
+ 
+ 		prMsgTxReq = cnmMemAlloc(prGlueInfo->prAdapter,
+@@ -4136,5 +4136,5 @@
+ 	}
+ 
+-	if (params->supported_rates == NULL)
++	if (params->link_sta_params.supported_rates == NULL)
+ 		return 0;
+ 
+@@ -4143,10 +4143,10 @@
+ 	kalMemCopy(rCmdUpdate.aucPeerMac, mac, 6);
+ 
+-	if (params->supported_rates != NULL) {
+-
+-		u4Temp = params->supported_rates_len;
++	if (params->link_sta_params.supported_rates != NULL) {
++
++		u4Temp = params->link_sta_params.supported_rates_len;
+ 		if (u4Temp > CMD_PEER_UPDATE_SUP_RATE_MAX)
+ 			u4Temp = CMD_PEER_UPDATE_SUP_RATE_MAX;
+-		kalMemCopy(rCmdUpdate.aucSupRate, params->supported_rates,
++		kalMemCopy(rCmdUpdate.aucSupRate, params->link_sta_params.supported_rates,
+ 			   u4Temp);
+ 		rCmdUpdate.u2SupRateLen = u4Temp;
+@@ -4171,37 +4171,37 @@
+ 	}
+ 
+-	if (params->ht_capa != NULL) {
+-
+-		rCmdUpdate.rHtCap.u2CapInfo = params->ht_capa->cap_info;
++	if (params->link_sta_params.ht_capa != NULL) {
++
++		rCmdUpdate.rHtCap.u2CapInfo = params->link_sta_params.ht_capa->cap_info;
+ 		rCmdUpdate.rHtCap.ucAmpduParamsInfo =
+-			params->ht_capa->ampdu_params_info;
++			params->link_sta_params.ht_capa->ampdu_params_info;
+ 		rCmdUpdate.rHtCap.u2ExtHtCapInfo =
+-			params->ht_capa->extended_ht_cap_info;
++			params->link_sta_params.ht_capa->extended_ht_cap_info;
+ 		rCmdUpdate.rHtCap.u4TxBfCapInfo =
+-			params->ht_capa->tx_BF_cap_info;
++			params->link_sta_params.ht_capa->tx_BF_cap_info;
+ 		rCmdUpdate.rHtCap.ucAntennaSelInfo =
+-			params->ht_capa->antenna_selection_info;
++			params->link_sta_params.ht_capa->antenna_selection_info;
+ 		kalMemCopy(rCmdUpdate.rHtCap.rMCS.arRxMask,
+-			   params->ht_capa->mcs.rx_mask,
++			   params->link_sta_params.ht_capa->mcs.rx_mask,
+ 			   sizeof(rCmdUpdate.rHtCap.rMCS.arRxMask));
+ 
+ 		rCmdUpdate.rHtCap.rMCS.u2RxHighest =
+-			params->ht_capa->mcs.rx_highest;
++			params->link_sta_params.ht_capa->mcs.rx_highest;
+ 		rCmdUpdate.rHtCap.rMCS.ucTxParams =
+-			params->ht_capa->mcs.tx_params;
++			params->link_sta_params.ht_capa->mcs.tx_params;
+ 		rCmdUpdate.fgIsSupHt = TRUE;
+ 	}
+ 
+ 	/* vht */
+-	if (params->vht_capa != NULL) {
+-		rCmdUpdate.rVHtCap.u4CapInfo = params->vht_capa->vht_cap_info;
++	if (params->link_sta_params.vht_capa != NULL) {
++		rCmdUpdate.rVHtCap.u4CapInfo = params->link_sta_params.vht_capa->vht_cap_info;
+ 		rCmdUpdate.rVHtCap.rVMCS.u2RxMcsMap =
+-				params->vht_capa->supp_mcs.rx_mcs_map;
++				params->link_sta_params.vht_capa->supp_mcs.rx_mcs_map;
+ 		rCmdUpdate.rVHtCap.rVMCS.u2RxHighest =
+-				params->vht_capa->supp_mcs.rx_highest;
++				params->link_sta_params.vht_capa->supp_mcs.rx_highest;
+ 		rCmdUpdate.rVHtCap.rVMCS.u2TxMcsMap =
+-				params->vht_capa->supp_mcs.tx_mcs_map;
++				params->link_sta_params.vht_capa->supp_mcs.tx_mcs_map;
+ 		rCmdUpdate.rVHtCap.rVMCS.u2TxHighest =
+-				params->vht_capa->supp_mcs.tx_highest;
++				params->link_sta_params.vht_capa->supp_mcs.tx_highest;
+ 		rCmdUpdate.fgIsSupVht = TRUE;
+ 	}
+@@ -4275,5 +4275,5 @@
+ 	}
+ 
+-	if (params->supported_rates == NULL)
++	if (params->link_sta_params.supported_rates == NULL)
+ 		return 0;
+ 
+@@ -4282,10 +4282,10 @@
+ 	kalMemCopy(rCmdUpdate.aucPeerMac, mac, 6);
+ 
+-	if (params->supported_rates != NULL) {
+-
+-		u4Temp = params->supported_rates_len;
++	if (params->link_sta_params.supported_rates != NULL) {
++
++		u4Temp = params->link_sta_params.supported_rates_len;
+ 		if (u4Temp > CMD_PEER_UPDATE_SUP_RATE_MAX)
+ 			u4Temp = CMD_PEER_UPDATE_SUP_RATE_MAX;
+-		kalMemCopy(rCmdUpdate.aucSupRate, params->supported_rates,
++		kalMemCopy(rCmdUpdate.aucSupRate, params->link_sta_params.supported_rates,
+ 			   u4Temp);
+ 		rCmdUpdate.u2SupRateLen = u4Temp;
+@@ -4310,28 +4310,28 @@
+ 	}
+ 
+-	if (params->ht_capa != NULL) {
+-
+-		rCmdUpdate.rHtCap.u2CapInfo = params->ht_capa->cap_info;
++	if (params->link_sta_params.ht_capa != NULL) {
++
++		rCmdUpdate.rHtCap.u2CapInfo = params->link_sta_params.ht_capa->cap_info;
+ 		rCmdUpdate.rHtCap.ucAmpduParamsInfo =
+-			params->ht_capa->ampdu_params_info;
++			params->link_sta_params.ht_capa->ampdu_params_info;
+ 		rCmdUpdate.rHtCap.u2ExtHtCapInfo =
+-			params->ht_capa->extended_ht_cap_info;
++			params->link_sta_params.ht_capa->extended_ht_cap_info;
+ 		rCmdUpdate.rHtCap.u4TxBfCapInfo =
+-			params->ht_capa->tx_BF_cap_info;
++			params->link_sta_params.ht_capa->tx_BF_cap_info;
+ 		rCmdUpdate.rHtCap.ucAntennaSelInfo =
+-			params->ht_capa->antenna_selection_info;
++			params->link_sta_params.ht_capa->antenna_selection_info;
+ 		kalMemCopy(rCmdUpdate.rHtCap.rMCS.arRxMask,
+-			   params->ht_capa->mcs.rx_mask,
++			   params->link_sta_params.ht_capa->mcs.rx_mask,
+ 			   sizeof(rCmdUpdate.rHtCap.rMCS.arRxMask));
+ 
+ 		rCmdUpdate.rHtCap.rMCS.u2RxHighest =
+-			params->ht_capa->mcs.rx_highest;
++			params->link_sta_params.ht_capa->mcs.rx_highest;
+ 		rCmdUpdate.rHtCap.rMCS.ucTxParams =
+-			params->ht_capa->mcs.tx_params;
++			params->link_sta_params.ht_capa->mcs.tx_params;
+ 		rCmdUpdate.fgIsSupHt = TRUE;
+ 	}
+ 	/* vht */
+ 
+-	if (params->vht_capa != NULL) {
++	if (params->link_sta_params.vht_capa != NULL) {
+ 		/* rCmdUpdate.rVHtCap */
+ 		/* rCmdUpdate.rVHtCap */
+--- a/os/linux/gl_init.c
++++ b/os/linux/gl_init.c
+@@ -133,5 +133,5 @@
+ MODULE_AUTHOR(NIC_AUTHOR);
+ MODULE_DESCRIPTION(NIC_DESC);
+-MODULE_SUPPORTED_DEVICE(NIC_NAME);
++
+ 
+ /* MODULE_LICENSE("MTK Propietary"); */
+@@ -729,21 +729,22 @@
+ };
+ #else /* CFG_ENABLE_UNIFY_WIPHY */
++#include "yunluo-cfg80211.h"
+ static struct cfg80211_ops mtk_cfg_ops = {
+ 	.add_virtual_intf = mtk_cfg_add_iface,
+ 	.del_virtual_intf = mtk_cfg_del_iface,
+ 	.change_virtual_intf = mtk_cfg_change_iface,
+-	.add_key = mtk_cfg_add_key,
+-	.get_key = mtk_cfg_get_key,
+-	.del_key = mtk_cfg_del_key,
+-	.set_default_mgmt_key = mtk_cfg_set_default_mgmt_key,
+-	.set_default_key = mtk_cfg_set_default_key,
+-	.get_station = mtk_cfg_get_station,
++	.add_key = yunluo_add_key,
++	.get_key = yunluo_get_key,
++	.del_key = yunluo_del_key,
++	.set_default_mgmt_key = yunluo_set_default_mgmt_key,
++	.set_default_key = yunluo_set_default_key,
++	.get_station = yunluo_get_station,
+ #if CFG_SUPPORT_TDLS
+-	.change_station = mtk_cfg_change_station,
+-	.add_station = mtk_cfg_add_station,
++	.change_station = yunluo_change_station,
++	.add_station = yunluo_add_station,
+ 	.tdls_oper = mtk_cfg_tdls_oper,
+-	.tdls_mgmt = mtk_cfg_tdls_mgmt,
+-#endif
+-	.del_station = mtk_cfg_del_station,	/* AP/P2P use this function */
++	.tdls_mgmt = yunluo_tdls_mgmt,
++#endif
++	.del_station = yunluo_del_station,	/* AP/P2P use this function */
+ 	.scan = mtk_cfg_scan,
+ #if KERNEL_VERSION(4, 5, 0) <= CFG80211_VERSION_CODE
+@@ -773,7 +774,7 @@
+ 
+ 	/* Action Frame TX/RX */
+-	.remain_on_channel = mtk_cfg_remain_on_channel,
++	.remain_on_channel = yunluo_remain_on_channel,
+ 	.cancel_remain_on_channel = mtk_cfg_cancel_remain_on_channel,
+-	.mgmt_tx = mtk_cfg_mgmt_tx,
++	.mgmt_tx = yunluo_mgmt_tx,
+ 	/* .mgmt_tx_cancel_wait        = mtk_cfg80211_mgmt_tx_cancel_wait, */
+ #if KERNEL_VERSION(5, 8, 0) > CFG80211_VERSION_CODE
+@@ -789,5 +790,5 @@
+ 
+ #if (CFG_SUPPORT_DFS_MASTER == 1)
+-	.start_radar_detection = mtk_cfg_start_radar_detection,
++	.start_radar_detection = yunluo_start_radar_detection,
+ #if KERNEL_VERSION(3, 13, 0) <= CFG80211_VERSION_CODE
+ 	.channel_switch = mtk_cfg_channel_switch,
+@@ -801,10 +802,10 @@
+ 	.disassoc = mtk_cfg_disassoc,
+ 	.start_ap = mtk_cfg_start_ap,
+-	.change_beacon = mtk_cfg_change_beacon,
+-	.stop_ap = mtk_cfg_stop_ap,
+-	.set_wiphy_params = mtk_cfg_set_wiphy_params,
+-	.set_bitrate_mask = mtk_cfg_set_bitrate_mask,
+-	.set_tx_power = mtk_cfg_set_txpower,
+-	.get_tx_power = mtk_cfg_get_txpower,
++	.change_beacon = yunluo_change_beacon,
++	.stop_ap = yunluo_stop_ap,
++	.set_wiphy_params = yunluo_set_wiphy_params,
++	.set_bitrate_mask = yunluo_set_bitrate_mask,
++	.set_tx_power = yunluo_set_txpower,
++	.get_tx_power = yunluo_get_txpower,
+ #endif
+ 	.update_ft_ies = mtk_cfg80211_update_ft_ies,
+@@ -2195,5 +2196,5 @@
+ 	spin_lock_init(&prNetDevPrivate->napi_spinlock);
+ 	prNetDevPrivate->napi.dev = prDev;
+-	netif_napi_add(prNetDevPrivate->napi.dev,
++	netif_napi_add_weight(prNetDevPrivate->napi.dev,
+ 		&prNetDevPrivate->napi, kal_napi_poll, 64);
+ 	DBGLOG(INIT, INFO,
+@@ -2266,5 +2267,5 @@
+ 
+ 	COPY_MAC_ADDR(prAisBssInfo->aucOwnMacAddr, sa->sa_data);
+-	COPY_MAC_ADDR(ndev->dev_addr, sa->sa_data);
++	eth_hw_addr_set(ndev, sa->sa_data);
+ 	DBGLOG(INIT, INFO,
+ 		"[wlan%d] Set connect random macaddr to " MACSTR ".\n",
+@@ -2858,5 +2859,5 @@
+ 	.ndo_set_rx_mode = wlanSetMulticastList,
+ 	.ndo_get_stats = wlanGetStats,
+-	.ndo_do_ioctl = wlanDoIOCTL,
++	.ndo_eth_ioctl = wlanDoIOCTL,
+ 	.ndo_start_xmit = wlanHardStartXmit,
+ 	.ndo_init = wlanInit,
+@@ -5081,6 +5082,5 @@
+ 							rStatus);
+ 		} else {
+-			kalMemCopy(prGlueInfo->prDevHandler->dev_addr,
+-					&MacAddr.sa_data, ETH_ALEN);
++			eth_hw_addr_set(prGlueInfo->prDevHandler, (const u8 *)&MacAddr.sa_data);
+ 			kalMemCopy(prGlueInfo->prDevHandler->perm_addr,
+ 					prGlueInfo->prDevHandler->dev_addr,
+@@ -5097,7 +5097,5 @@
+ 			prDevHandler = wlanGetNetDev(prGlueInfo, 1);
+ 			if (prDevHandler) {
+-				kalMemCopy(prDevHandler->dev_addr,
+-					&prAdapter->rWifiVar.aucMacAddress1,
+-					ETH_ALEN);
++				eth_hw_addr_set(prDevHandler, (const u8 *)&prAdapter->rWifiVar.aucMacAddress1);
+ 				kalMemCopy(prDevHandler->perm_addr,
+ 					prDevHandler->dev_addr,
+@@ -6215,6 +6213,6 @@
+ 	if (HAL_IS_TX_DIRECT(prAdapter)) {
+ 		if (prAdapter->fgTxDirectInited) {
+-			del_timer_sync(&prAdapter->rTxDirectSkbTimer);
+-			del_timer_sync(&prAdapter->rTxDirectHifTimer);
++			timer_delete_sync(&prAdapter->rTxDirectSkbTimer);
++			timer_delete_sync(&prAdapter->rTxDirectHifTimer);
+ 		}
+ 	}
+--- a/os/linux/gl_kal.c
++++ b/os/linux/gl_kal.c
+@@ -77,5 +77,5 @@
+ #include "gl_wext.h"
+ #include "precomp.h"
+-#include <stdarg.h>
++#include <linux/stdarg.h>
+ 
+ #if CFG_SUPPORT_AGPS_ASSIST
+@@ -84,5 +84,7 @@
+ 
+ #if CFG_MODIFY_TX_POWER_BY_BAT_VOLT
+-#include "pmic_lbat_service.h"
++#include <net/gro.h>
++#include <net/rps.h>
++#include <net/netdev_rx_queue.h>
+ #endif
+ 
+@@ -831,6 +833,5 @@
+ 	if (UNEQUAL_MAC_ADDR(prGlueInfo->prDevHandler->dev_addr,
+ 			     pucMacAddr))
+-		memcpy(prGlueInfo->prDevHandler->dev_addr, pucMacAddr,
+-		       PARAM_MAC_ADDR_LEN);
++		eth_hw_addr_set(prGlueInfo->prDevHandler, pucMacAddr);
+ }
+ 
+@@ -1122,5 +1123,5 @@
+ #if KERNEL_VERSION(4, 15, 0) <= CFG80211_VERSION_CODE
+ 	struct ADAPTER *prAdapter =
+-		from_timer(prAdapter, timer, rRxGROTimer);
++		timer_container_of(prAdapter, timer, rRxGROTimer);
+ 	struct GLUE_INFO *prGlueInfo = prAdapter->prGlueInfo;
+ #else
+@@ -1140,5 +1141,5 @@
+ static inline void kalGROTimerStop(struct ADAPTER *prAdapter)
+ {
+-	del_timer_sync(&prAdapter->rRxGROTimer);
++	timer_delete_sync(&prAdapter->rRxGROTimer);
+ }
+ 
+@@ -1188,11 +1189,9 @@
+ {
+ 	napi_gro_flush(napi, false);
+-#if KERNEL_VERSION(5, 4, 0) <= CFG80211_VERSION_CODE
+-	if (napi->rx_count) {
+-		netif_receive_skb_list(&napi->rx_list);
+-		INIT_LIST_HEAD(&napi->rx_list);
+-		napi->rx_count = 0;
+-	}
+-#endif
++	if (napi->gro.rx_count) {
++		netif_receive_skb_list(&napi->gro.rx_list);
++		INIT_LIST_HEAD(&napi->gro.rx_list);
++		napi->gro.rx_count = 0;
++	}
+ }
+ 
+@@ -1459,5 +1458,5 @@
+ #endif
+ 	if (!in_interrupt())
+-		netif_rx_ni(prSkb);
++		netif_rx(prSkb);
+ 	else
+ 		netif_rx(prSkb);
+@@ -1793,5 +1792,5 @@
+ 					*(uint8_t *) pvBuf : FALSE;
+ 
+-				rRoamInfo.bss = bss;
++				rRoamInfo.links[0].bss = bss;
+ 				rRoamInfo.req_ie = prConnSettings->aucReqIe;
+ 				rRoamInfo.req_ie_len =
+@@ -1808,5 +1807,5 @@
+ 				if (ucAuthorized)
+ 					cfg80211_port_authorized(prDevHandler,
+-						arBssid, GFP_KERNEL);
++						arBssid, NULL, 0, GFP_KERNEL);
+ #endif
+ #else
+@@ -5445,5 +5444,5 @@
+ 			  jiffies + u4Interval * HZ / MSEC_PER_SEC);
+ 	} else {
+-		del_timer_sync(&(prGlueInfo->tickfn));
++		timer_delete_sync(&(prGlueInfo->tickfn));
+ 
+ 		prGlueInfo->tickfn.expires = jiffies + u4Interval * HZ /
+@@ -5471,5 +5470,5 @@
+ 	clear_bit(GLUE_FLAG_TIMEOUT_BIT, &prGlueInfo->ulFlag);
+ 
+-	if (del_timer_sync(&(prGlueInfo->tickfn)) >= 0)
++	if (timer_delete_sync(&(prGlueInfo->tickfn)) >= 0)
+ 		return TRUE;
+ 	else
+@@ -5592,5 +5591,5 @@
+ #if KERNEL_VERSION(4, 15, 0) <= LINUX_VERSION_CODE
+ 	struct GLUE_INFO *prGlueInfo =
+-		from_timer(prGlueInfo, timer, tickfn);
++		timer_container_of(prGlueInfo, timer, tickfn);
+ #else
+ 	struct GLUE_INFO *prGlueInfo = (struct GLUE_INFO *)arg;
+@@ -7233,5 +7232,5 @@
+ 
+ 	/*send uevent*/
+-	strlcpy(event_string, src, sizeof(event_string));
++	strscpy(event_string, src, sizeof(event_string));
+ 	if (event_string[0] == '\0') { /*string is null*/
+ 		return FALSE;
+@@ -8234,12 +8233,9 @@
+ 		ndev = wlanGetNetDev(glue, i);
+ 		if (ndev) {
+-			pos += kalSnprintf(pos, end - pos,
+-				"[%llu:%llu:%llu:%llu]",
+-				(unsigned long long) ndev->stats.tx_dropped,
+-				(unsigned long long)
+-					atomic_long_read(&ndev->tx_dropped),
+-				(unsigned long long) ndev->stats.rx_dropped,
+-				(unsigned long long)
+-					atomic_long_read(&ndev->rx_dropped));
++			struct rtnl_link_stats64 stats;
++
++			dev_get_stats(ndev, &stats);
++			pos += kalSnprintf(pos, end - pos, "[%llu:%llu]",
++					   stats.tx_dropped, stats.rx_dropped);
+ 		}
+ 	}
+@@ -8707,11 +8703,10 @@
+ 				     *self, unsigned long event, void *data)
+ {
+-	struct fb_event *evdata = data;
+-	int32_t blank = 0;
++	
+ 	struct GLUE_INFO *prGlueInfo = (struct GLUE_INFO *)
+ 				       wlan_notifier_priv_data;
+ 
+ 	/* If we aren't interested in this event, skip it immediately ... */
+-	if ((event != FB_EVENT_BLANK) || !prGlueInfo)
++	if (!prGlueInfo)
+ 		return 0;
+ 
+@@ -8724,12 +8719,10 @@
+ 	}
+ 
+-	blank = *(int32_t *)evdata->data;
+-
+-	switch (blank) {
+-	case FB_BLANK_UNBLANK:
++	switch (event) {
++	case PM_POST_SUSPEND:
+ 		kalPerMonEnable(prGlueInfo);
+ 		wlan_fb_power_down = FALSE;
+ 		break;
+-	case FB_BLANK_POWERDOWN:
++	case PM_SUSPEND_PREPARE:
+ 		wlan_fb_power_down = TRUE;
+ 		if (!wlan_perf_monitor_force_enable)
+@@ -8786,5 +8779,5 @@
+ 	wlan_notifier_priv_data = prGlueInfo;
+ 
+-	i4Ret = fb_register_client(&wlan_fb_notifier);
++	i4Ret = register_pm_notifier(&wlan_fb_notifier);
+ 	if (i4Ret) {
+ 		DBGLOG(SW4, WARN, "Register wlan_fb_notifier failed:%d\n",
+@@ -8807,5 +8800,5 @@
+ void kalNotifierUnReg(void)
+ {
+-	fb_unregister_client(&wlan_fb_notifier);
++	unregister_pm_notifier(&wlan_fb_notifier);
+ 	unregister_pm_notifier(&wlan_pm_notifier);
+ 	wlan_notifier_priv_data = NULL;
+@@ -8870,5 +8863,5 @@
+ 
+ 	cfg80211_chandef_create(&chandef, prChannel, rChannelType);
+-	cfg80211_ch_switch_notify(prGlueInfo->prDevHandler, &chandef);
++	cfg80211_ch_switch_notify(prGlueInfo->prDevHandler, &chandef, 0);
+ }
+ #endif
+@@ -9932,10 +9925,10 @@
+ 		char sub_buffer[WIFI_LOG_MSG_MAX];
+ 
+-		strncpy(sub_buffer, buffer,
++		kalStrnCpy(sub_buffer, buffer,
+ 			WIFI_LOG_MSG_MAX - 1);
+ 		sub_buffer[WIFI_LOG_MSG_MAX - 1] = '\0';
+ 		trace_wifi_standalone_log(sub_buffer);
+ 
+-		strncpy(sub_buffer, buffer + WIFI_LOG_MSG_MAX - 1,
++		kalStrnCpy(sub_buffer, buffer + WIFI_LOG_MSG_MAX - 1,
+ 			WIFI_LOG_MSG_MAX - 1);
+ 		sub_buffer[WIFI_LOG_MSG_MAX - 1] = '\0';
+@@ -10444,30 +10437,9 @@
+ int32_t kalBatNotifierReg(IN struct GLUE_INFO *prGlueInfo)
+ {
+-	int32_t i4Ret = 0;
+-#if (KERNEL_VERSION(4, 19, 0) <= LINUX_VERSION_CODE)
+-	static struct lbat_user *lbat_pt;
+-#else
+-	static struct lbat_user rWifiBatVolt;
+-#endif
++	/* No MTK lbat provider on mainline yet. Use the vendor low-voltage
++	 * profile while the battery gauge is unavailable. */
+ 	wlan_bat_volt_notifier_priv_data = prGlueInfo;
+-	wlan_bat_volt = 0;
+-#if (KERNEL_VERSION(4, 19, 0) <= LINUX_VERSION_CODE)
+-	lbat_pt = lbat_user_register("WiFi Get Battery Voltage", RESTORE_VOLT,
+-				BACKOFF_VOLT, 2000,
+-				kal_bat_volt_notifier_callback);
+-	if (IS_ERR(lbat_pt))
+-		i4Ret = PTR_ERR(lbat_pt);
+-#else
+-	i4Ret = lbat_user_register(&rWifiBatVolt, "WiFi Get Battery Voltage",
+-				RESTORE_VOLT, BACKOFF_VOLT, 2000,
+-			kal_bat_volt_notifier_callback);
+-#endif
+-
+-	if (i4Ret)
+-		DBGLOG(SW4, ERROR, "Register rWifiBatVolt failed:%d\n", i4Ret);
+-	else
+-		DBGLOG(SW4, INFO, "Register rWifiBatVolt succeed\n");
+-
+-	return i4Ret;
++	kal_bat_volt_notifier_callback(BACKOFF_VOLT);
++	return 0;
+ }
+ 
+@@ -10480,4 +10452,4 @@
+ 
+ #if KERNEL_VERSION(5, 4, 0) <= CFG80211_VERSION_CODE
+-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+-#endif
++MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
++#endif
+--- a/os/linux/gl_nan.c
++++ b/os/linux/gl_nan.c
+@@ -159,5 +159,5 @@
+ 	.ndo_set_rx_mode = nanSetMulticastList,
+ 	.ndo_get_stats = nanGetStats,
+-	.ndo_do_ioctl = nanDoIOCTL,
++	.ndo_eth_ioctl = nanDoIOCTL,
+ 	.ndo_start_xmit = nanHardStartXmit,
+ 	.ndo_select_queue = wlanSelectQueue,
+--- a/os/linux/gl_p2p.c
++++ b/os/linux/gl_p2p.c
+@@ -564,5 +564,5 @@
+ 	spin_lock_init(&prNetDevPrivate->napi_spinlock);
+ 	prNetDevPrivate->napi.dev = prDev;
+-	netif_napi_add(prNetDevPrivate->napi.dev,
++	netif_napi_add_weight(prNetDevPrivate->napi.dev,
+ 		&prNetDevPrivate->napi, p2p_napi_poll, 64);
+ 	DBGLOG(INIT, TRACE,
+@@ -591,5 +591,5 @@
+ 	.ndo_set_rx_mode = p2pSetMulticastList,
+ 	.ndo_get_stats = p2pGetStats,
+-	.ndo_do_ioctl = p2pDoIOCTL,
++	.ndo_eth_ioctl = p2pDoIOCTL,
+ 	.ndo_start_xmit = p2pHardStartXmit,
+ 	/* .ndo_select_queue       = p2pSelectQueue, */
+@@ -1375,5 +1375,5 @@
+ 			i, MAC2STR(rMacAddr), fgIsApMode);
+ 
+-		kalMemCopy(prP2pDev->dev_addr, rMacAddr, ETH_ALEN);
++		eth_hw_addr_set(prP2pDev, (const u8 *)rMacAddr);
+ 		kalMemCopy(prP2pDev->perm_addr, prP2pDev->dev_addr, ETH_ALEN);
+ 
+@@ -2300,5 +2300,5 @@
+ 	}
+ 
+-	COPY_MAC_ADDR(prDev->dev_addr, sa->sa_data);
++	eth_hw_addr_set(prDev, sa->sa_data);
+ 
+ 	if ((prP2pInfo->prDevHandler == prDev)
+--- a/os/linux/gl_p2p_cfg80211.c
++++ b/os/linux/gl_p2p_cfg80211.c
+@@ -412,5 +412,5 @@
+ 						->prP2pInfo->u4DeviceNum << 2;
+ 		}
+-		kalMemCopy(prNewNetDevice->dev_addr, rMacAddr, ETH_ALEN);
++		eth_hw_addr_set(prNewNetDevice, (const u8 *)rMacAddr);
+ 		kalMemCopy(prNewNetDevice->perm_addr, rMacAddr, ETH_ALEN);
+ 
+@@ -2378,5 +2378,5 @@
+ 		prGlueP2pDevInfo = prGlueInfo->prP2PDevInfo;
+ 
+-		*cookie = prGlueP2pDevInfo->u8Cookie++;
++		/* cfg80211 supplies the cookie. */
+ 
+ 		prMsgChnlReq = cnmMemAlloc(prGlueInfo->prAdapter,
+@@ -2493,5 +2493,5 @@
+ 		}
+ 
+-		*cookie = prGlueInfo->prP2PDevInfo->u8Cookie++;
++		/* cfg80211 supplies the cookie. */
+ 
+ 		prMsgTxReq = cnmMemAlloc(prGlueInfo->prAdapter,
+--- a/os/linux/gl_p2p_kal.c
++++ b/os/linux/gl_p2p_kal.c
+@@ -224,5 +224,6 @@
+ 
+ 	/* Send event to user space */
+-	wireless_send_event(prNetdevice, IWEVASSOCREQIE, &wrqu, pucExtraInfo);
++	if (IS_ENABLED(CONFIG_WEXT_CORE))
++		wireless_send_event(prNetdevice, IWEVASSOCREQIE, &wrqu, pucExtraInfo);
+ }
+ 
+@@ -261,5 +262,6 @@
+ 
+ 		/* indicate in IWECUSTOM event */
+-		wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
++		if (IS_ENABLED(CONFIG_WEXT_CORE))
++			wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
+ 			IWEVCUSTOM, &evt, aucBuffer);
+ 
+@@ -270,5 +272,6 @@
+ 
+ 		/* indicate in IWECUSTOM event */
+-		wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
++		if (IS_ENABLED(CONFIG_WEXT_CORE))
++			wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
+ 			IWEVCUSTOM, &evt, aucBuffer);
+ 	} else {
+@@ -380,5 +383,6 @@
+ 
+ 	/* indicate in IWECUSTOM event */
+-	wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
++	if (IS_ENABLED(CONFIG_WEXT_CORE))
++		wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
+ 		IWEVCUSTOM, &evt, aucBuffer);
+ 
+@@ -761,5 +765,6 @@
+ 
+ 	/* indicate in IWEVCUSTOM event */
+-	wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
++	if (IS_ENABLED(CONFIG_WEXT_CORE))
++		wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
+ 		IWEVCUSTOM, &evt, aucBuffer);
+ 
+@@ -815,5 +820,6 @@
+ 
+ 	/* indicate in IWEVCUSTOM event */
+-	wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
++	if (IS_ENABLED(CONFIG_WEXT_CORE))
++		wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
+ 		IWEVCUSTOM, &evt, aucBuffer);
+ 
+@@ -925,5 +931,6 @@
+ 
+ 	/* indicate in IWEVCUSTOM event */
+-	wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
++	if (IS_ENABLED(CONFIG_WEXT_CORE))
++		wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
+ 		IWEVCUSTOM, &evt, aucBuffer);
+ 
+@@ -963,5 +970,6 @@
+ 
+ 	/* indicate IWEVP2PSDREQ event */
+-	wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
++	if (IS_ENABLED(CONFIG_WEXT_CORE))
++		wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
+ 		IWEVCUSTOM, &evt, aucBuffer);
+ }				/* end of kalP2PIndicateSDRequest() */
+@@ -998,5 +1006,6 @@
+ 
+ 	/* indicate IWEVP2PSDREQ event */
+-	wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
++	if (IS_ENABLED(CONFIG_WEXT_CORE))
++		wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
+ 		IWEVCUSTOM, &evt, aucBuffer);
+ }				/* end of kalP2PIndicateSDResponse() */
+@@ -1035,5 +1044,6 @@
+ 
+ 	/* indicate IWEVP2PSDREQ event */
+-	wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
++	if (IS_ENABLED(CONFIG_WEXT_CORE))
++		wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
+ 		IWEVCUSTOM, &evt, aucBuffer);
+ }				/* end of kalP2PIndicateSDResponse() */
+@@ -1076,5 +1086,6 @@
+ #endif
+ 	/* indicate in IWECUSTOM event */
+-	wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
++	if (IS_ENABLED(CONFIG_WEXT_CORE))
++		wireless_send_event(prGlueInfo->prP2PInfo[0]->prDevHandler,
+ 		IWEVCUSTOM, &evt, aucBuffer);
+ }				/* p2pFsmRunEventRxDisassociation */
+@@ -1633,5 +1644,5 @@
+ 				prCliStaRec->u2AssocReqIeLen;
+ 
+-			cfg80211_new_sta(prP2pGlueInfo->aprRoleHandler,
++			cfg80211_new_sta(prP2pGlueInfo->aprRoleHandler->ieee80211_ptr,
+ 				/* struct net_device * dev, */
+ 				prCliStaRec->aucMacAddr,
+@@ -1648,5 +1659,5 @@
+ 					break;
+ 				prCliStaRec->fgIsConnected = FALSE;
+-				cfg80211_del_sta(prP2pGlueInfo->aprRoleHandler,
++				cfg80211_del_sta(prP2pGlueInfo->aprRoleHandler->ieee80211_ptr,
+ 					/* struct net_device * dev, */
+ 					prCliStaRec->aucMacAddr, GFP_KERNEL);
+@@ -2617,4 +2628,4 @@
+ 	cfg80211_ch_switch_notify(
+ 		prNetdevice,
+-		&prP2PInfo->chandefCsa);
+-}
++		&prP2PInfo->chandefCsa, 0);
++}
+--- a/os/linux/gl_wext.c
++++ b/os/linux/gl_wext.c
+@@ -1146,20 +1146,20 @@
+ 		switch (eNetWorkType) {
+ 		case PARAM_NETWORK_TYPE_DS:
+-			strncpy(pcName, "IEEE 802.11b", pcNameSize);
++			kalStrnCpy(pcName, "IEEE 802.11b", pcNameSize);
+ 			break;
+ 		case PARAM_NETWORK_TYPE_OFDM24:
+-			strncpy(pcName, "IEEE 802.11bgn", pcNameSize);
++			kalStrnCpy(pcName, "IEEE 802.11bgn", pcNameSize);
+ 			break;
+ 		case PARAM_NETWORK_TYPE_AUTOMODE:
+ 		case PARAM_NETWORK_TYPE_OFDM5:
+-			strncpy(pcName, "IEEE 802.11abgn", pcNameSize);
++			kalStrnCpy(pcName, "IEEE 802.11abgn", pcNameSize);
+ 			break;
+ 		case PARAM_NETWORK_TYPE_FH:
+ 		default:
+-			strncpy(pcName, "IEEE 802.11", pcNameSize);
++			kalStrnCpy(pcName, "IEEE 802.11", pcNameSize);
+ 			break;
+ 		}
+ 	} else {
+-		strncpy(pcName, "Disconnected", pcNameSize);
++		kalStrnCpy(pcName, "Disconnected", pcNameSize);
+ 	}
+ 
+@@ -4650,5 +4650,6 @@
+ 
+ 	/* Send event to user space */
+-	wireless_send_event(prDevHandler, u4Cmd, &wrqu,
++	if (IS_ENABLED(CONFIG_WEXT_CORE))
++		wireless_send_event(prDevHandler, u4Cmd, &wrqu,
+ 			    pucExtraInfo);
+ skip_indicate_event:
+--- a/os/linux/hif/axi/axi.c
++++ b/os/linux/hif/axi/axi.c
+@@ -928,5 +928,5 @@
+ }
+ 
+-static int mtk_axi_remove(IN struct platform_device *pdev)
++static void mtk_axi_remove(IN struct platform_device *pdev)
+ {
+ #if (CFG_SUPPORT_POWER_THROTTLING == 1)
+@@ -950,5 +950,4 @@
+ #endif
+ 	platform_set_drvdata(pdev, NULL);
+-	return 0;
+ }
+ 
+--- a/os/linux/hif/common/hal_pdma.c
++++ b/os/linux/hif/common/hal_pdma.c
+@@ -1207,5 +1207,5 @@
+ 	prSwWfdmaInfo = &prBusInfo->rSwWfdmaInfo;
+ 
+-	del_timer_sync(&prHifInfo->rSerTimer);
++	timer_delete_sync(&prHifInfo->rSerTimer);
+ 
+ 	halUninitMsduTokenInfo(prGlueInfo->prAdapter);
+@@ -3120,5 +3120,5 @@
+ {
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 15, 0))
+-	struct GL_HIF_INFO *prHif = from_timer(prHif, timer, rSerTimer);
++	struct GL_HIF_INFO *prHif = timer_container_of(prHif, timer, rSerTimer);
+ 	struct GLUE_INFO *prGlueInfo = (struct GLUE_INFO *)prHif->rSerTimerData;
+ #else
+@@ -3315,5 +3315,5 @@
+ 	case ERR_RECOV_WAIT_MCU_NORMAL:
+ 		if (u4Status & ERROR_DETECT_MCU_NORMAL_STATE) {
+-			del_timer_sync(&prHifInfo->rSerTimer);
++			timer_delete_sync(&prHifInfo->rSerTimer);
+ 
+ 			/* update Beacon frame if operating in AP mode. */
+--- a/os/linux/hif/common/kal_pdma.c
++++ b/os/linux/hif/common/kal_pdma.c
+@@ -775,6 +775,6 @@
+ }
+ 
+-static int kalAmsduTxDCmp(void *prPriv, struct list_head *prList1,
+-			  struct list_head *prList2)
++static int kalAmsduTxDCmp(void *prPriv, const struct list_head *prList1,
++			  const struct list_head *prList2)
+ {
+ 	struct TX_DATA_REQ *prTxReq1, *prTxReq2;
+--- a/os/linux/include/gl_kal.h
++++ b/os/linux/include/gl_kal.h
+@@ -945,5 +945,14 @@
+ /* string operation */
+ #define kalStrCpy(dest, src)               strcpy(dest, src)
+-#define kalStrnCpy(dest, src, n)           strncpy(dest, src, n)
++#include <linux/sched/clock.h>
++/* Some users copy fixed-width non-NUL-terminated fields. */
++static inline char *kalStrnCpy(char *dst, const char *src, size_t len)
++{
++	size_t n = strnlen(src, len);
++
++	memcpy(dst, src, n);
++	memset(dst + n, 0, len - n);
++	return dst;
++}
+ #define kalStrCmp(ct, cs)                  strcmp(ct, cs)
+ #define kalStrnCmp(ct, cs, n)              strncmp(ct, cs, n)
+--- a/os/linux/plat/mt6789/plat_priv.c
++++ b/os/linux/plat/mt6789/plat_priv.c
+@@ -67,45 +67,5 @@
+ }
+ 
+-void kalSetTaskUtilMinPct(IN int pid, IN unsigned int min)
+-{
+-	int ret = 0;
+-	unsigned int blc_1024;
+-	struct task_struct *p;
+-	struct sched_attr attr = {};
+-
+-	if (pid < 0)
+-		return;
+-
+-	/* Fill in sched_attr */
+-	attr.sched_policy = -1;
+-	attr.sched_flags =
+-		SCHED_FLAG_KEEP_ALL |
+-		SCHED_FLAG_UTIL_CLAMP |
+-		SCHED_FLAG_RESET_ON_FORK;
+-
+-	if (min == 0) {
+-		attr.sched_util_min = -1;
+-		attr.sched_util_max = -1;
+-	} else {
+-		blc_1024 = (min << 10) / 100U;
+-		blc_1024 = clamp(blc_1024, 1U, 1024U);
+-		attr.sched_util_min = (blc_1024 << 10) / 1280;
+-		attr.sched_util_max = (blc_1024 << 10) / 1280;
+-	}
+-
+-	/* get task_struct */
+-	rcu_read_lock();
+-	p = find_task_by_vpid(pid);
+-	if (likely(p))
+-		get_task_struct(p);
+-	rcu_read_unlock();
+-
+-	/* sched_setattr */
+-	if (likely(p)) {
+-		ret = sched_setattr(p, &attr);
+-		put_task_struct(p);
+-	}
+-}
+-
++/* Thread scheduling and utilization clamps are managed by Linux. */
+ static LIST_HEAD(wlan_policy_list);
+ struct wlan_policy {
+@@ -177,7 +137,4 @@
+ 			fgRequested = ENUM_CPU_BOOST_STATUS_START;
+ 
+-			kalSetTaskUtilMinPct(prGlueInfo->u4TxThreadPid, 100);
+-			kalSetTaskUtilMinPct(prGlueInfo->u4RxThreadPid, 100);
+-			kalSetTaskUtilMinPct(prGlueInfo->u4HifThreadPid, 100);
+ 			kalSetRpsMap(prGlueInfo, CPU_BIG_CORE);
+ 			kalSetCpuFreq(i4Freq);
+@@ -190,7 +147,4 @@
+ 			fgRequested = ENUM_CPU_BOOST_STATUS_STOP;
+ 
+-			kalSetTaskUtilMinPct(prGlueInfo->u4TxThreadPid, 0);
+-			kalSetTaskUtilMinPct(prGlueInfo->u4RxThreadPid, 0);
+-			kalSetTaskUtilMinPct(prGlueInfo->u4HifThreadPid, 0);
+ 			kalSetRpsMap(prGlueInfo, CPU_LITTLE_CORE);
+ 			kalSetCpuFreq(i4Freq);

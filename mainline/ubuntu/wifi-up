@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+set -eu
+cd /usr/lib/yunluo-mainline-test/radio
+./wait.sh ready
+[ -e /sys/class/net/wlan0 ] || echo 1 > /dev/wmtWifi
+./wait.sh wifi
+exec /usr/sbin/ip link set wlan0 up
