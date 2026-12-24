@@ -1,28 +1,6 @@
 --- a/mtk_battery_algo.c
 +++ b/mtk_battery_algo.c
-@@ -9,0 +10,2 @@
-+
-+static void fgr_rebase_stale_uisoc(struct mtk_battery *gm);
-@@ -1255,0 +1258 @@
-+	fgr_rebase_stale_uisoc(gm);
-@@ -1701,0 +1705,80 @@
-+/*
-+ * Rebase UI tracking only when its persisted RTC value is too far from the
-+ * live gauge estimate to be normal hysteresis. Standalone kernel gauge mode
-+ * can otherwise keep a stale Android UI value indefinitely.
-+ */
-+static void fgr_rebase_stale_uisoc(struct mtk_battery *gm)
-+{
-+	struct mtk_battery_algo *algo = &gm->algo;
-+	int gauge_ui = clamp(algo->fg_c_soc, 0, 10000);
-+
-+	if (abs(algo->ui_d0_soc - gauge_ui) <= 1000)
-+		return;
-+	algo->ui_d0_soc = gauge_ui;
-+	pr_info("[yunluo-ui] stale RTC UI %d, gauge UI %d; rebase\n",
-+		algo->rtc_ui_soc, gauge_ui);
-+}
-+
+@@ -1701,0 +1702,63 @@
 +/*
 + * Charger-confirmed termination ends the UI charging indication even when
 + * the coulomb model's capacity estimate is low. Preserve the original
@@ -86,7 +64,7 @@
 +		algo->quse_tb1, af);
 +}
 +
-@@ -1704,0 +1788,4 @@
+@@ -1704,0 +1768,4 @@
 +	case FG_INTR_CHR_FULL:
 +		fgr_chr_full_int_handler(gm);
 +		fgr_int_end_flow(gm, FG_INTR_CHR_FULL);

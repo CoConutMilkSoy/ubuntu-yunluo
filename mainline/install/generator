@@ -3,10 +3,10 @@
 # The 5.10 and RAM-only boots continue to use their own unit configuration.
 set -eu
 case " $(cat /proc/cmdline) " in *' yunluo.installed=1 '*) ;; *) exit 0 ;; esac
-[ "$(uname -r)" = 7.4.0-yunluo-mainline-20 ] || exit 0
+[ "$(uname -r)" = 7.4.0-yunluo-mainline-21 ] || exit 0
 grep -aq 'xiaomi,yunluo' /sys/firmware/devicetree/base/compatible || exit 0
 early=$2
-base=/usr/lib/yunluo-mainline-20
+base=/usr/lib/yunluo-mainline-21
 mkdir -p "$early/multi-user.target.wants" "$early/gdm.service.d" \
     "$early/systemd-modules-load.service.d" "$early/ssh.service.d"
 # Override the base image lid handler only for the active mainline boot.
