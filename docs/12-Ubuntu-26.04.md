@@ -14,7 +14,7 @@
 
 Linux 5.10.243，构建主机标签 `yunluo@resolute-lab`。启用 USER_NS、PID_NS、SYSVIPC、IPC_NS、TMPFS_XATTR、TMPFS_POSIX_ACL 和 CGROUP_PIDS。完整内核与 MT6789 connectivity 驱动重新编译；187 个部署模块、9244 项版本符号引用、0 ABI mismatch，依赖顺序静态检查通过。
 
-2026-12-17：设备使用者确认完整频率版真机测试通过。Panfrost 每 250 ms 按任务槽忙碌率选择 MT6789 量产表的 38 个档位（390–1003 MHz），通过 GPUFreq 提交请求，保留厂商功耗和温度限制。`/sys/class/drm/renderD128/device/gpu_freq_khz` 以 kHz 报告当前频率。
+2026-12-17：设备使用者确认完整频率版真机测试通过。Panfrost 的 `simple_ondemand` 每 50 ms 按任务槽忙碌时间在 MT6789 量产表的 38 个档位（390–1003 MHz）间选频，温度保护每 250 ms 复核 13 路温区和电池温度。2026-12-24 的 v20 修复了调频后物理 mux 留在参考时钟的问题，详见[GPU 性能排查](18-GPU性能.md)。
 
 本地启动镜像：`out/resolute-gpu-full.img`，清单为 `out/resolute-gpu-full-manifest.sha256`。原始 VT 镜像保存在 `out/resolute-recovery.img`。
 
