@@ -452,7 +452,7 @@ static void l83_poll(struct work_struct *work)
 		power_supply_changed(usb->psy);
 	}
 	mutex_unlock(&usb->lock);
-	queue_delayed_work(system_wq, &usb->poll, HZ / 2);
+	queue_delayed_work(system_percpu_wq, &usb->poll, HZ / 2);
 }
 
 #include "otg.h"
@@ -606,7 +606,7 @@ static int l83_probe(struct i2c_client *client)
 		wakeup_source_unregister(usb->charger_wake);
 		return id;
 	}
-	queue_delayed_work(system_wq, &usb->poll, HZ / 5);
+	queue_delayed_work(system_percpu_wq, &usb->poll, HZ / 5);
 	return 0;
 }
 
