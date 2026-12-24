@@ -3,10 +3,10 @@
 # Install versioned kernel files and update the matching yunluo settings package.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-release=7.4.0-yunluo-mainline-19
+release=7.4.0-yunluo-mainline-20
 [[ $EUID == 0 && $# == 1 ]] || { echo 'Usage: sudo ./deploy /path/to/installed'; exit 2; }
 cd "$1"
-[[ $(uname -r) == 5.10.243-yunluo-1 || $(uname -r) == 7.4.0-yunluo-mainline || $(uname -r) == 7.4.0-yunluo-mainline-2 || $(uname -r) == 7.4.0-yunluo-mainline-3 || $(uname -r) == 7.4.0-yunluo-mainline-4 || $(uname -r) == 7.4.0-yunluo-mainline-5 || $(uname -r) == 7.4.0-yunluo-mainline-6 || $(uname -r) == 7.4.0-yunluo-mainline-7 || $(uname -r) == 7.4.0-yunluo-mainline-8 || $(uname -r) == 7.4.0-yunluo-mainline-9 || $(uname -r) == 7.4.0-yunluo-mainline-10 || $(uname -r) == 7.4.0-yunluo-mainline-11 || $(uname -r) == 7.4.0-yunluo-mainline-12 || $(uname -r) == 7.4.0-yunluo-mainline-13 || $(uname -r) == 7.4.0-yunluo-mainline-14 || $(uname -r) == 7.4.0-yunluo-mainline-15 || $(uname -r) == 7.4.0-yunluo-mainline-16 || $(uname -r) == 7.4.0-yunluo-mainline-17 || $(uname -r) == 7.4.0-yunluo-mainline-18 ]]
+[[ $(uname -r) == 5.10.243-yunluo-1 || $(uname -r) == 7.4.0-yunluo-mainline || $(uname -r) == 7.4.0-yunluo-mainline-2 || $(uname -r) == 7.4.0-yunluo-mainline-3 || $(uname -r) == 7.4.0-yunluo-mainline-4 || $(uname -r) == 7.4.0-yunluo-mainline-5 || $(uname -r) == 7.4.0-yunluo-mainline-6 || $(uname -r) == 7.4.0-yunluo-mainline-7 || $(uname -r) == 7.4.0-yunluo-mainline-8 || $(uname -r) == 7.4.0-yunluo-mainline-9 || $(uname -r) == 7.4.0-yunluo-mainline-10 || $(uname -r) == 7.4.0-yunluo-mainline-11 || $(uname -r) == 7.4.0-yunluo-mainline-12 || $(uname -r) == 7.4.0-yunluo-mainline-13 || $(uname -r) == 7.4.0-yunluo-mainline-14 || $(uname -r) == 7.4.0-yunluo-mainline-15 || $(uname -r) == 7.4.0-yunluo-mainline-16 || $(uname -r) == 7.4.0-yunluo-mainline-17 || $(uname -r) == 7.4.0-yunluo-mainline-18 || $(uname -r) == 7.4.0-yunluo-mainline-19 ]]
 [[ $(findmnt -n -o FSTYPE /) == ext4 ]]
 [[ $(findmnt -nr -o MAJ:MIN /) == "$(lsblk -dnro MAJ:MIN /dev/disk/by-partlabel/userdata)" ]]
 [[ -f /etc/yunluo-installed && -x /usr/lib/systemd/systemd && -d /usr/lib/modules/$(uname -r) ]]
@@ -19,13 +19,13 @@ id=$(cat build-id)
 stage=$(mktemp -d /usr/lib/.yunluo-install.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 tar -xf yunluo-mainline-root.tar --no-same-owner -C "$stage"
-(cd "$stage" && sha256sum --quiet --strict -c usr/lib/yunluo-mainline-19/SHA256SUMS)
-cmp build-id "$stage/usr/lib/yunluo-mainline-19/build-id"
+(cd "$stage" && sha256sum --quiet --strict -c usr/lib/yunluo-mainline-20/SHA256SUMS)
+cmp build-id "$stage/usr/lib/yunluo-mainline-20/build-id"
 install -d -m755 /usr/lib/systemd/user/org.gnome.Shell@.service.d
 paths=(usr/lib/systemd/user/org.gnome.Shell@.service.d/101-yunluo-redraw.conf
-       "usr/lib/modules/$release" "usr/lib/firmware/$release" usr/lib/yunluo-mainline-19
+       "usr/lib/modules/$release" "usr/lib/firmware/$release" usr/lib/yunluo-mainline-20
        "boot/config-$release" "boot/System.map-$release" "boot/vmlinuz-$release"
-       "boot/yunluo-$release.dtb" usr/lib/systemd/system-generators/yunluo-mainline-19)
+       "boot/yunluo-$release.dtb" usr/lib/systemd/system-generators/yunluo-mainline-20)
 for path in "${paths[@]}"; do
     [[ -e $stage/$path && -d /${path%/*} ]]
     if [[ -e /$path || -L /$path ]]; then
@@ -49,7 +49,7 @@ esac
 for path in "${paths[@]}"; do
     [[ -e $stage/$path ]] && mv -T "$stage/$path" "/$path"
 done
-(cd / && sha256sum --quiet --strict -c /usr/lib/yunluo-mainline-19/SHA256SUMS)
+(cd / && sha256sum --quiet --strict -c /usr/lib/yunluo-mainline-20/SHA256SUMS)
 for name in yun-isp yun-sensors yun_camera mtk_iommu mtk-smi yunluo-bma4xy mt6779-keypad mtk-pmic-keys mediatek panfrost yun_guard wlan_drv_gen4m_6789 bt_drv_connac1x; do
     modprobe -S "$release" --show-depends "$name" >/dev/null
 done

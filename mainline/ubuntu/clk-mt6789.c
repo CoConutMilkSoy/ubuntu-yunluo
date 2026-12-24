@@ -3,6 +3,7 @@
  * MT6789 Android 5.10 clock drivers (clk-mt6789.c and clk-mt6789-bus.c).
  */
 #include <linux/module.h>
+#include <linux/clk.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 
@@ -304,16 +305,65 @@ static const struct mtk_mux top_muxes[] = {
 			     0xd0, 0xd4, 0xd8, 16, 3, 23, 0x8, 19),
 };
 
-/* Park the GPU on the reference clock while the PLL is retuned. */
+/* Park the GPU on the reference clock while MFGPLL is retuned, then always
+ * reconnect mfg_pll_sel to mfgpll. The generic notifier restores its saved
+ * parent index; on MT6789 that index can be read after the mux has already
+ * been parked, leaving the hardware permanently on the 364 MHz reference
+ * even though CCF reports the requested PLL rate.
+ */
+struct mt6789_mfg_notifier {
+	struct notifier_block nb;
+	struct clk *clk;
+	struct clk_hw *mux;
+	unsigned int parked;
+};
+
+static int mt6789_mfg_rate_notify(struct notifier_block *nb,
+				   unsigned long event, void *data)
+{
+	struct mt6789_mfg_notifier *state =
+		container_of(nb, struct mt6789_mfg_notifier, nb);
+	struct clk_notifier_data *change = data;
+	int ret;
+
+	if (change->clk != state->clk)
+		return NOTIFY_DONE;
+
+	switch (event) {
+	case PRE_RATE_CHANGE:
+		if (!state->parked++) {
+			ret = top_muxes[0].ops->set_parent(state->mux, 0);
+			if (ret) {
+				state->parked--;
+				return notifier_from_errno(ret);
+			}
+		}
+		break;
+	case POST_RATE_CHANGE:
+	case ABORT_RATE_CHANGE:
+		if (state->parked && !--state->parked) {
+			ret = top_muxes[0].ops->set_parent(state->mux, 1);
+			if (ret)
+				return notifier_from_errno(ret);
+		}
+		break;
+	default:
+		return NOTIFY_DONE;
+	}
+	return NOTIFY_OK;
+}
+
 static int mfg_notifier(struct device *dev, struct clk *clk)
 {
-	struct mtk_mux_nb *nb = devm_kzalloc_obj(dev, *nb);
+	struct mt6789_mfg_notifier *state;
 
-	if (!nb)
+	state = devm_kzalloc(dev, sizeof(*state), GFP_KERNEL);
+	if (!state)
 		return -ENOMEM;
-	nb->ops = top_muxes[0].ops;
-	nb->bypass_index = 0;
-	return devm_mtk_clk_mux_notifier_register(dev, clk, nb);
+	state->clk = clk;
+	state->mux = __clk_get_hw(clk);
+	state->nb.notifier_call = mt6789_mfg_rate_notify;
+	return devm_clk_notifier_register(dev, clk, &state->nb);
 }
 
 static const struct mtk_clk_desc top_desc = {

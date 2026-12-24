@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 """Short board-only check of the installed 38-step table. Never set voltages."""
+import re
 from pathlib import Path
 import time
 
@@ -19,6 +20,13 @@ assert len(rates) == 38 and rates == sorted(rates)
 assert (int(old_min), int(old_max)) == (rates[0], rates[-1]) == (390000000, 1003000000)
 assert len(zones) == 13 and (base / "governor").read_text().strip() == "simple_ondemand"
 assert {"vgpu", "vsram_gpu"} <= supplies.keys() and clock.exists()
+top = next(Path("/sys/kernel/debug/regmap").glob("*@0x0000000010000000"))
+
+
+def pll_selected():
+    table = (top / "registers").read_text()
+    word = int(re.search(r"^050:\s+([0-9a-fA-F]{8})$", table, re.M)[1], 16)
+    return bool(word & (1 << 18))
 
 
 def check_temp():
@@ -29,6 +37,7 @@ def check_temp():
 
 
 check_temp()
+assert pll_selected(), "MFG mux is still parked on the reference clock"
 try:
     power.write_text("on")
     for rate in rates:
@@ -37,6 +46,8 @@ try:
         minimum.write_text(str(rate))
         time.sleep(0.07)
         actual = int(clock.read_text())
+        if not pll_selected():
+            raise RuntimeError("MFG mux did not select MFGPLL")
         gpu = int(supplies["vgpu"].read_text())
         sram = int(supplies["vsram_gpu"].read_text())
         print(rate, actual, gpu, sram, temperature, flush=True)
