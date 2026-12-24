@@ -8,6 +8,8 @@ x="$PWD/build/mainline/power"
 b="$PWD/build/mainline/ubuntu/linux"
 rev=d92da041e3ad824c273877abeeeb07c145c37d02
 mkdir -p "$x"
+cc -std=c11 -Wall -Wextra -Werror mainline/tests/charge.c -o "$x/test-charge"
+"$x/test-charge"
 while read -r hash file; do
     if [[ -f kernel/vic/drivers/power/supply/$file ]]; then
         cp "kernel/vic/drivers/power/supply/$file" "$x/$file"
@@ -23,5 +25,6 @@ for patch in bms gauge-capacity gauge-display; do
 done
 patch -s --batch --fuzz=0 "$x/mtk_battery_algo.c" <patches/kernel-gauge-eoc.diff
 patch -s --batch --fuzz=0 -p1 -d "$x" <mainline/power/linux74.patch
-cp mainline/power/{Makefile,yunluo-usb-power.c,yunluo-typec.c,otg.h} "$x/"
+patch -s --batch --fuzz=0 -p1 -d "$x" <mainline/power/charge-gauge.patch
+cp mainline/power/{Makefile,yunluo-usb-power.c,yunluo-typec.c,otg.h,charge.h,l83-policy.h} "$x/"
 make -s -j"${JOBS:-3}" -C kernel/linux-7.4 O="$b" M="$x" modules

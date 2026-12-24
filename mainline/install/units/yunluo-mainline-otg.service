@@ -4,7 +4,7 @@ After=yunluo-mainline-usb.service yunluo-mainline-power.service
 Requires=yunluo-mainline-usb.service yunluo-mainline-power.service
 
 [Service]
-ExecStart=/usr/bin/python3 -I -B -u /usr/lib/yunluo-mainline-16/otg
+ExecStart=/usr/bin/python3 -I -B -u /usr/lib/yunluo-mainline-19/otg
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=8

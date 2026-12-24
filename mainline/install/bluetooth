@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 set -eu
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-cd /usr/lib/yunluo-mainline-16
+cd /usr/lib/yunluo-mainline-19
 test -e /run/yun-radio/ready
 for name in bluetooth hci_uart hidp rfcomm bt_drv_connac1x; do modprobe "$name"; done
 test -c /dev/stpbt

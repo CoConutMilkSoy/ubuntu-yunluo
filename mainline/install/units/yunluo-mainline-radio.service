@@ -6,6 +6,6 @@ ConditionPathExists=!/etc/yunluo-radio.disabled
 
 [Service]
 RuntimeDirectory=yun-radio
-ExecStart=/usr/lib/yunluo-mainline-16/radio
-ExecStartPost=/usr/lib/yunluo-mainline-16/wifi-up
+ExecStart=/usr/lib/yunluo-mainline-19/radio
+ExecStartPost=/usr/lib/yunluo-mainline-19/wifi-up
 TimeoutStartSec=90

@@ -5,7 +5,7 @@ After=yunluo-mainline-platform.service
 ConditionPathExists=/sys/firmware/devicetree/base/soc/camera@1a094000
 
 [Service]
-WorkingDirectory=/usr/lib/yunluo-mainline-16/camera
+WorkingDirectory=/usr/lib/yunluo-mainline-19/camera
 ExecStartPre=/usr/sbin/modprobe yun-sensors
 ExecStartPre=/usr/sbin/modprobe yun-isp
 ExecStartPre=/usr/bin/udevadm wait --timeout=15 /dev/yun-camsv /dev/yun-dip /dev/yun-sensors

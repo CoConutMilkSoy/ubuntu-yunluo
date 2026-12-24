@@ -1,0 +1,74 @@
+--- a/mtk_battery.c
++++ b/mtk_battery.c
+@@ -231 +231 @@
+-	bm_debug("%s, bootmdoe = %d\n", gm->bootmode);
++	bm_debug("%s, bootmode = %d\n", __func__, gm->bootmode);
+@@ -456,15 +456,2 @@
+-	int rc = 0;
+-
+-	switch (prop) {
+-	case POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT:
+-	case POWER_SUPPLY_PROP_TEMP:
+-	case POWER_SUPPLY_PROP_CAPACITY:
+-	case POWER_SUPPLY_PROP_CYCLE_COUNT:
+-		rc = 1;
+-		break;
+-	default:
+-		rc = 0;
+-		break;
+-	}
+-
+-	return rc;
++	return prop == POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT ||
++	       prop == POWER_SUPPLY_PROP_CYCLE_COUNT;
+@@ -543,5 +530 @@
+-		if (gm->fake_cycle_count) {
+-			val->intval = gm->fake_cycle_count;
+-			break;
+-		}
+-		val->intval = gm->bat_cycle;
++		val->intval = READ_ONCE(gm->bat_cycle);
+@@ -620,2 +603,2 @@
+-		if (ret == -EHOSTDOWN)
+-			val->intval = gm->ibat * 100;
++		if (ret < 0)
++			return -ENODATA;
+@@ -677,2 +660,2 @@
+-		if (ret == -EHOSTDOWN)
+-			val->intval = gm->vbat;
++		if (ret < 0)
++			return -ENODATA;
+@@ -686,5 +669,6 @@
+-		if (gm->fake_tbat) {
+-			val->intval = gm->fake_tbat;
+-			break;
+-		}
+-		val->intval = force_get_tbat(gm, true) * 10;
++		if (!gm->is_probe_done || gm->disableGM30)
++			return -ENODATA;
++		temp = force_get_tbat_internal(gm, true);
++		if (temp == -EHOSTDOWN)
++			return -ENODATA;
++		val->intval = temp * 10;
+@@ -729 +713 @@
+-		val->intval = gm->thermal_level;
++		val->intval = READ_ONCE(gm->thermal_level);
+@@ -779 +763,3 @@
+-		gm->thermal_level = val->intval;
++		if (val->intval < -16 || val->intval > 15)
++			return -ERANGE;
++		WRITE_ONCE(gm->thermal_level, val->intval);
+@@ -790 +776,4 @@
+-		gm->fake_cycle_count = val->intval;
++		/* Restore only a monotonic count from the persistent discharge log. */
++		if (val->intval < READ_ONCE(gm->bat_cycle) || val->intval > 100000)
++			return -ERANGE;
++		WRITE_ONCE(gm->bat_cycle, val->intval);
+@@ -931 +920 @@
+-				bm_err("%s chr plug out\n");
++				bm_err("%s chr plug out\n", __func__);
+@@ -1107,2 +1096,2 @@
+-		if (ret == -EHOSTDOWN)
+-			return ret;
++		if (ret < 0 || bat_temperature_volt < 50 || bat_temperature_volt > 2750)
++			return -EHOSTDOWN;
