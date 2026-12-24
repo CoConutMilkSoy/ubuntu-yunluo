@@ -147,3 +147,71 @@
 		};
 	};
 };
+
+/* MT6789 PSCI power-down timings from the Xiaomi 5.10 board tree.
+ * Keep system-wide states out until SPM and wake sources are managed.
+ */
+/ {
+	/* Broadcast wakeups while the local architected timers are stopped. */
+	clk13m: clock-13000000 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <13000000>;
+	};
+
+	soc {
+		timer@10017000 {
+			compatible = "mediatek,mt6789-timer", "mediatek,mt6765-timer";
+			reg = <0 0x10017000 0 0x1000>;
+			interrupts = <GIC_SPI 265 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&clk13m>;
+		};
+	};
+
+	cpus {
+		idle-states {
+			entry-method = "arm,psci";
+			cpuoff_l: cpuoff_l {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x00010001>;
+				local-timer-stop;
+				entry-latency-us = <50>;
+				exit-latency-us = <100>;
+				min-residency-us = <1600>;
+			};
+			cpuoff_b: cpuoff_b {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x00010002>;
+				local-timer-stop;
+				entry-latency-us = <50>;
+				exit-latency-us = <100>;
+				min-residency-us = <1400>;
+			};
+			clusteroff_l: clusteroff_l {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x01010101>;
+				local-timer-stop;
+				entry-latency-us = <100>;
+				exit-latency-us = <250>;
+				min-residency-us = <2100>;
+			};
+			clusteroff_b: clusteroff_b {
+				compatible = "arm,idle-state";
+				arm,psci-suspend-param = <0x01010102>;
+				local-timer-stop;
+				entry-latency-us = <100>;
+				exit-latency-us = <250>;
+				min-residency-us = <1900>;
+			};
+		};
+	};
+};
+
+&cpu0 { cpu-idle-states = <&cpuoff_l &clusteroff_l>; };
+&cpu1 { cpu-idle-states = <&cpuoff_l &clusteroff_l>; };
+&cpu2 { cpu-idle-states = <&cpuoff_l &clusteroff_l>; };
+&cpu3 { cpu-idle-states = <&cpuoff_l &clusteroff_l>; };
+&cpu4 { cpu-idle-states = <&cpuoff_l &clusteroff_l>; };
+&cpu5 { cpu-idle-states = <&cpuoff_l &clusteroff_l>; };
+&cpu6 { cpu-idle-states = <&cpuoff_b &clusteroff_b>; };
+&cpu7 { cpu-idle-states = <&cpuoff_b &clusteroff_b>; };

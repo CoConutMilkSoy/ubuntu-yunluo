@@ -17,6 +17,7 @@ UBUNTU = HERE / "ubuntu"
 # Earlier managed trees lack backups for newly added driver hooks. Import
 # them only if they match the pinned upstream source.
 PLATFORM_HOOKS = {
+    "drivers/cpuidle/cpuidle-psci.c": "935e5c27320763886ae7c4c052a581e6f6fe2f651104dea139e8322c8833cc7a",
     "drivers/gpu/drm/sysfb/Makefile": "99e2e990913a148b6b5d9fadca01348a2d531b8d6f4b1de36f1d5b5a25ad2e39",
     "drivers/gpu/drm/sysfb/Kconfig": "45cd02c4e8d9d245d6197c09157a2502f8209fde057cdea347a961eb48d0c945",
     "drivers/memory/mtk-smi.c": "6a2b666d5175709b40122298fa11900bacebdb61e4bcb4f575a248efa5465450",

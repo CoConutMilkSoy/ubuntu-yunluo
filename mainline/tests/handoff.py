@@ -203,6 +203,20 @@ def run():
         if live := os.environ.get("LK_DTB"):
             verify(Path(live), result)
         if os.environ.get("YUNLUO_INSTALLED") == "1":
+            timer = "/soc/timer@10017000"
+            require(get(result, timer, "interrupts", "u") == "0 265 4" and
+                    get(result, timer, "clocks", "u") ==
+                    get(result, "/clock-13000000", "phandle", "u") and
+                    get(result, "/clock-13000000", "clock-frequency", "u") == "13000000",
+                    "wrong idle broadcast timer")
+            for cpu in range(8):
+                suffix = "l" if cpu < 6 else "b"
+                states = [f"/cpus/idle-states/{name}_{suffix}"
+                          for name in ("cpuoff", "clusteroff")]
+                refs = get(result, f"/cpus/cpu@{cpu * 256:x}", "cpu-idle-states", "u")
+                require(refs.split() == [get(result, state, "phandle", "u") for state in states],
+                        f"wrong idle states on CPU {cpu}")
+            print("LK handoff: PSCI idle states and broadcast timer OK")
             csi = "/soc/camera@1a094000"
             dip = "/soc/isp@15021000"
             iommu = get(result, "/soc/iommu@14016000", "phandle", "u")

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Xiaomi Redmi Pad L83: native atomic KMS for the MT6789 OVL0_2L path.
- * The C-PHY and video routing are inherited from LK. Keep DSI streaming
- * across DPMS so that the shared NT36523 reset and touch firmware survive.
+ * The C-PHY and video routing are inherited from LK. Stop video on DPMS
+ * without toggling the shared NT36523 touch reset or panel bias.
  */
 #include <linux/dma-buf.h>
 #include <linux/dma-mapping.h>
@@ -32,6 +32,8 @@
 
 #define DSI_START	0x00
 #define DSI_INTSTA	0x0c
+#define DSI_MODE_CTRL	0x14
+#define DSI_BUSY	BIT(31)
 #define DSI_VFP		0x28
 #define DSI_VM_CMD	0x200
 #define VM_START	BIT(16)
@@ -48,6 +50,7 @@ struct l83_panel {
 	struct drm_panel panel;
 	void __iomem *dsi;
 	struct drm_display_mode modes[2];
+	u32 video_mode;
 	bool blank;
 };
 
@@ -89,11 +92,25 @@ static int l83_dcs(struct l83_panel *l, u8 cmd)
 	return ret;
 }
 
+/* As in mtk_dsi_start_vdo_mode() and mtk_dsi_trigger() on 5.10. */
+static void l83_start_video(struct l83_panel *l)
+{
+	writel(0, l->dsi + DSI_START);
+	writel(l->video_mode, l->dsi + DSI_MODE_CTRL);
+	writel(1, l->dsi + DSI_START);
+}
+
 static int l83_enable(struct drm_panel *panel)
 {
 	struct l83_panel *l = container_of(panel, struct l83_panel, panel);
 
 	if (l->blank) {
+		l83_start_video(l);
+		if (l83_dcs(l, MIPI_DCS_EXIT_SLEEP_MODE)) {
+			l83_start_video(l);
+			l83_dcs(l, MIPI_DCS_EXIT_SLEEP_MODE);
+		}
+		msleep(120);
 		l83_dcs(l, MIPI_DCS_SET_DISPLAY_ON);
 		l->blank = false;
 	}
@@ -103,9 +120,24 @@ static int l83_enable(struct drm_panel *panel)
 static int l83_disable(struct drm_panel *panel)
 {
 	struct l83_panel *l = container_of(panel, struct l83_panel, panel);
+	u32 status;
 
 	l83_dcs(l, MIPI_DCS_SET_DISPLAY_OFF);
+	msleep(20);
+	l83_dcs(l, MIPI_DCS_ENTER_SLEEP_MODE);
+	msleep(60);
 	l->blank = true;
+
+	/* Switch to command mode before dropping START so the current
+	 * frame can finish. Keep the PHY programmed for the next enable.
+	 */
+	writel(0, l->dsi + DSI_MODE_CTRL);
+	writel(0, l->dsi + DSI_START);
+	if (readl_poll_timeout(l->dsi + DSI_INTSTA, status,
+			       !(status & DSI_BUSY), 100, 50000)) {
+		dev_warn_ratelimited(panel->dev, "DSI failed to idle, resuming video\n");
+		l83_start_video(l);
+	}
 	return 0;
 }
 
@@ -146,6 +178,7 @@ static int panel_probe(struct platform_device *pdev)
 	if (IS_ERR(d))
 		return PTR_ERR(d);
 	l->dsi = d;
+	l->video_mode = readl(d + DSI_MODE_CTRL);
 	rev36 = readl(d + 0x20) == 4 && readl(d + 0x24) == 4;
 	if (!(readl(d) & 1) || (readl(d + 0x14) & 3) != 1 ||
 	    readl(d + 0x2c) != 2000 ||
@@ -354,6 +387,10 @@ static int scanout_show(struct seq_file *m, void *unused)
 			   s->fb->base.id, s->fb->pitches[0], readl(y->ovl + OVL_PITCH) & 0xffff,
 			   a == readl(y->ovl + OVL_ADDR), !!obj->import_attach, inode);
 	}
+	seq_printf(m, "streaming=%u busy=%u line=%u\n",
+		   readl(y->l83->dsi + DSI_START) & 1,
+		   !!(readl(y->l83->dsi + DSI_INTSTA) & DSI_BUSY),
+		   (readl(y->ovl + 0x244) >> 16) & 0x1fff);
 	seq_printf(m, "flips=%lld vblanks=%lld vfp=%u\n", atomic64_read(&y->flips),
 		   atomic64_read(&y->irqs), readl(y->l83->dsi + DSI_VFP));
 	drm_modeset_unlock(&y->plane.mutex);

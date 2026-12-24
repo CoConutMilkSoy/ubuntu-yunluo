@@ -21,6 +21,7 @@ def stop(*_):
 class Port:
     def __init__(self):
         self.cc = one("bus/i2c/devices/*-0060/port")
+        self.panel = next(Path("/sys/class/drm").glob("card*-DSI-1/dpms"), None)
         self.power = one("bus/i2c/devices/*-006a/host_power")
         self.idle = self.power.with_name("port_idle")
         self.role = one("class/usb_role/*/role")
@@ -98,7 +99,10 @@ def main():
             continue
         if port.accessory():
             time.sleep(2 if port.host() else 30)
-        time.sleep(0.0075)
+        # Spread idle probes across the ~85 ms DRP cycle while blanked.
+        # Candidate confirmation above always uses the original fast timing.
+        blank = port.panel and port.panel.read_text().strip() == "Off"
+        time.sleep(0.097 if blank else 0.0075)
 
 
 if __name__ == "__main__":

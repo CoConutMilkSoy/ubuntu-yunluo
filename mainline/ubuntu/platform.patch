@@ -550,3 +550,41 @@
 +++ b/drivers/gpu/drm/sysfb/Makefile
 @@ -13,0 +14 @@
 +obj-$(CONFIG_DRM_YUNLUO) += yunluo-display.o
+--- a/drivers/cpuidle/cpuidle-psci.c
++++ b/drivers/cpuidle/cpuidle-psci.c
+@@ -10,0 +11,2 @@
++#include <linux/arm-smccc.h>
++#include <linux/soc/mediatek/mtk_sip_svc.h>
+@@ -217,0 +220,2 @@
++static bool yunluo_idle_fallback __ro_after_init;
++
+@@ -221,0 +226 @@
++	int ret;
+@@ -223 +228,10 @@
+-	return CPU_PM_CPU_IDLE_ENTER_PARAM_RCU(psci_cpu_suspend_enter, idx, state[idx]);
++	ret = CPU_PM_CPU_IDLE_ENTER_PARAM_RCU(psci_cpu_suspend_enter, idx, state[idx]);
++	/* During early boot MT6789 firmware can reject power-down for
++	 * several seconds. Wait for an interrupt instead of retrying in
++	 * a tight loop. Account the time against state zero (WFI).
++	 */
++	if (ret < 0 && yunluo_idle_fallback) {
++		cpu_do_idle();
++		return 0;
++	}
++	return ret;
+@@ -467,0 +482,15 @@
++
++	/* Xiaomi 5.10 lpm_plat.c enables CPU power states through the
++	 * MediaTek LPM service. Do this before registering any idle states
++	 * so a firmware refusal leaves the CPUs on the normal WFI fallback.
++	 */
++	if (of_machine_is_compatible("xiaomi,yunluo") &&
++	    of_property_read_bool(of_chosen, "xiaomi,persistent-root")) {
++		struct arm_smccc_res res;
++
++		/* CPU_PM / VALIDATE_PWR_STATE_CTRL, SET, PSCI_E_SUCCESS */
++		arm_smccc_smc(MTK_SIP_SMC_CMD(0x507), 0xda000005, 1, 0, 0, 0, 0, 0, &res);
++		if (res.a0)
++			return -EOPNOTSUPP;
++		yunluo_idle_fallback = true;
++	}
