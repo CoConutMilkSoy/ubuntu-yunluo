@@ -8,6 +8,7 @@
  * The panel is already running at handoff. Never toggle its shared reset
  * line. Both dies boot from volatile SRAM. No flash commands are used.
  */
+#include <drm/drm_panel.h>
 #include <linux/delay.h>
 #include <linux/firmware.h>
 #include <linux/input/mt.h>
@@ -44,6 +45,10 @@ struct nt36523 {
 	u8 *tx;
 	u8 *rx;
 	u8 wdt_count;
+	unsigned long next_recovery;
+	struct drm_panel_follower follower;
+	bool resume_pending;
+	bool panel_off;
 };
 
 /* All I/O is synchronous, serialized by probe, the oneshot IRQ or PM.
@@ -289,6 +294,10 @@ static irqreturn_t nvt_irq(int irq, void *dev_id)
 		if (++ts->wdt_count > 10) {
 			ts->wdt_count = 0;
 			nvt_sync(ts);
+			if (time_before(jiffies, ts->next_recovery))
+				return IRQ_HANDLED;
+			ts->next_recovery = jiffies + 5 * HZ;
+			dev_warn_ratelimited(&ts->spi->dev, "touch watchdog recovery\n");
 			if (nvt_boot(ts))
 				dev_err_ratelimited(&ts->spi->dev, "touch recovery failed\n");
 		}
@@ -319,6 +328,56 @@ static void nvt_release_fw(void *arg)
 
 	release_firmware(ts->fw);
 }
+
+/* A sleeping L83 leaves the touch controller at reset state 0xa0.
+ * Keep its IRQ masked until video and panel sleep-out have completed.
+ * System PM runs with userspace frozen. Panel callbacks are serialized
+ * by DRM and may also run during an ordinary DPMS cycle.
+ */
+static int nvt_restore(struct nt36523 *ts)
+{
+	int ret;
+
+	if (!ts->resume_pending)
+		return 0;
+	ret = nvt_boot(ts);
+	if (ret)
+		return ret;
+	ts->wdt_count = 0;
+	ts->resume_pending = false;
+	enable_irq(ts->spi->irq);
+	return 0;
+}
+
+static int nvt_panel_disabling(struct drm_panel_follower *follower)
+{
+	struct nt36523 *ts = container_of(follower, struct nt36523, follower);
+
+	/* The controller emits watchdog frames without the display clock.
+	 * Drain the threaded handler before DSI stops. Keep SRAM intact.
+	 */
+	if (!ts->panel_off && !ts->resume_pending)
+		disable_irq(ts->spi->irq);
+	ts->panel_off = true;
+	ts->wdt_count = 0;
+	nvt_sync(ts);
+	return 0;
+}
+
+static int nvt_panel_enabled(struct drm_panel_follower *follower)
+{
+	struct nt36523 *ts = container_of(follower, struct nt36523, follower);
+
+	if (ts->panel_off && !ts->resume_pending)
+		enable_irq(ts->spi->irq);
+	ts->panel_off = false;
+	return nvt_restore(ts);
+}
+
+static const struct drm_panel_follower_funcs nvt_follower_ops = {
+	.panel_disabling = nvt_panel_disabling,
+	.panel_enabled = nvt_panel_enabled,
+};
 
 static int nvt_probe(struct spi_device *spi)
 {
@@ -380,8 +439,13 @@ static int nvt_probe(struct spi_device *spi)
 	ret = input_register_device(input);
 	if (ret)
 		return ret;
-	return devm_request_threaded_irq(dev, spi->irq, NULL, nvt_irq,
+	ts->next_recovery = jiffies;
+	ret = devm_request_threaded_irq(dev, spi->irq, NULL, nvt_irq,
 					 IRQF_ONESHOT, "nt36523", ts);
+	if (ret || !drm_is_panel_follower(dev))
+		return ret;
+	ts->follower.funcs = &nvt_follower_ops;
+	return devm_drm_panel_add_follower(dev, &ts->follower);
 }
 
 static int nvt_suspend(struct device *dev)
@@ -389,23 +453,30 @@ static int nvt_suspend(struct device *dev)
 	struct nt36523 *ts = dev_get_drvdata(dev);
 	int ret;
 
+	if (ts->resume_pending)
+		return 0;
+	if (ts->panel_off) {
+		ts->resume_pending = true;
+		return 0;
+	}
 	disable_irq(ts->spi->irq);
 	nvt_sync(ts);
 	ret = nvt_write_u8(ts, NVT_HOST_CMD, 0x11);
 	if (ret)
 		enable_irq(ts->spi->irq);
+	else
+		ts->resume_pending = true;
 	return ret;
 }
 
 static int nvt_resume(struct device *dev)
 {
 	struct nt36523 *ts = dev_get_drvdata(dev);
-	int ret;
+	struct drm_panel *panel = ts->follower.panel;
 
-	ret = nvt_boot(ts);
-	if (!ret)
-		enable_irq(ts->spi->irq);
-	return ret;
+	if (panel && !panel->enabled)
+		return 0;
+	return nvt_restore(ts);
 }
 static DEFINE_SIMPLE_DEV_PM_OPS(nvt_pm_ops, nvt_suspend, nvt_resume);
 

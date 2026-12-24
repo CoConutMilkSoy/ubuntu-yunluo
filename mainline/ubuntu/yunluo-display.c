@@ -4,6 +4,7 @@
  * The C-PHY and video routing are inherited from LK. Stop video on DPMS
  * without toggling the shared NT36523 touch reset or panel bias.
  */
+#include <linux/backlight.h>
 #include <linux/dma-buf.h>
 #include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
@@ -100,6 +101,20 @@ static void l83_start_video(struct l83_panel *l)
 	writel(1, l->dsi + DSI_START);
 }
 
+/* KTZ8866 probes after early KMS. Look it up only on DPMS changes. */
+static void l83_backlight(bool on)
+{
+	struct backlight_device *bl = backlight_device_get_by_name("yunluo-panel");
+
+	if (!bl)
+		return;
+	if (on)
+		backlight_enable(bl);
+	else
+		backlight_disable(bl);
+	put_device(&bl->dev);
+}
+
 static int l83_enable(struct drm_panel *panel)
 {
 	struct l83_panel *l = container_of(panel, struct l83_panel, panel);
@@ -113,6 +128,7 @@ static int l83_enable(struct drm_panel *panel)
 		msleep(120);
 		l83_dcs(l, MIPI_DCS_SET_DISPLAY_ON);
 		l->blank = false;
+		l83_backlight(true);
 	}
 	return 0;
 }
@@ -122,6 +138,7 @@ static int l83_disable(struct drm_panel *panel)
 	struct l83_panel *l = container_of(panel, struct l83_panel, panel);
 	u32 status;
 
+	l83_backlight(false);
 	l83_dcs(l, MIPI_DCS_SET_DISPLAY_OFF);
 	msleep(20);
 	l83_dcs(l, MIPI_DCS_ENTER_SLEEP_MODE);

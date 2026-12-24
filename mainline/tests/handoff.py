@@ -235,17 +235,20 @@ def run():
             require(get(result, spi, "interrupts", "u") == "0 193 4" and
                     get(result, spi + "/accelerometer@0", "compatible", "s")
                     == "xiaomi,yunluo-bma4xy", "wrong accelerometer SPI mapping")
+            require(get(result, "/soc/spi@1100a000/touchscreen@0", "panel", "u") ==
+                    get(result, "/soc/panel@14013000", "phandle", "u"),
+                    "touch controller must follow the L83 panel")
             keys = "/soc/pwrap@10026000/pmic/keys"
             # The PMIC driver assigns interrupts in child order.
             require(listing(result, keys) == ["power", "home"] and
-                    get(result, keys + "/power", "linux,keycodes", "u") == "116" and
+                    get(result, keys + "/power", "linux,keycodes", "u") == "152" and
                     get(result, keys + "/home", "linux,keycodes", "u") == "115",
-                    "wrong PMIC power/volume-up mapping")
+                    "wrong PMIC screen-lock/volume-up mapping")
             kpd = "/soc/keypad@10010000"
             require(get(result, kpd, "linux,keymap", "u") == "114" and
                     get(result, kpd, "interrupts", "u") == "0 106 1",
                     "wrong volume-down mapping")
-            print("LK handoff: power and both volume keys OK")
+            print("LK handoff: panel follower, screen lock and volume keys OK")
         require(not subprocess.check_output([OUT / "handoff", BOARD, BOARD]), "unexpected match")
         for node, prop, value in (
             ("/chosen", "linux,initrd-end", "58000000"),

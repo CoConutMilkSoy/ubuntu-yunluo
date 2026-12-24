@@ -57,7 +57,8 @@
 		power-off-time-sec = <0>;
 
 		power {
-			linux,keycodes = <KEY_POWER>;
+			/* Short press locks the slate. PMIC long reset is independent. */
+			linux,keycodes = <KEY_SCREENLOCK>;
 			wakeup-source;
 		};
 
@@ -215,3 +216,9 @@
 &cpu5 { cpu-idle-states = <&cpuoff_l &clusteroff_l>; };
 &cpu6 { cpu-idle-states = <&cpuoff_b &clusteroff_b>; };
 &cpu7 { cpu-idle-states = <&cpuoff_b &clusteroff_b>; };
+
+&spi0 {
+	touchscreen@0 {
+		panel = <&l83_panel>;
+	};
+};
