@@ -4,7 +4,7 @@ Requires=yunluo-mainline-power.service
 After=yunluo-mainline-power.service
 
 [Service]
-ExecStart=/usr/bin/python3 -I -B -u /usr/lib/yunluo-mainline-21/charge-cycles.py
+ExecStart=/usr/bin/python3 -I -B -u /usr/lib/yunluo-mainline-33/charge-cycles.py
 StateDirectory=yunluo-charge
 StateDirectoryMode=0700
 Restart=on-failure

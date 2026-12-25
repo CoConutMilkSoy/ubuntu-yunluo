@@ -4,6 +4,6 @@ After=systemd-logind.service yunluo-mainline-platform.service
 ConditionPathExists=/sys/class/backlight/yunluo-panel/bl_power
 
 [Service]
-ExecStart=/usr/bin/python3 -I -B -u /usr/lib/yunluo-mainline-21/lid-backlight.py
+ExecStart=/usr/bin/python3 -I -B -u /usr/lib/yunluo-mainline-33/lid-backlight.py
 Restart=on-failure
 RestartSec=5

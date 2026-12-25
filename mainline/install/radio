@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 set -eu
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-cd /usr/lib/yunluo-mainline-21
+cd /usr/lib/yunluo-mainline-33
 test -d /sys/bus/platform/devices/18002000.consys
 test -d /sys/bus/platform/devices/18000000.wifi
 test -L /sys/bus/platform/devices/mt6358-regulator/driver

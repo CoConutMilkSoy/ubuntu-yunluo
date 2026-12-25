@@ -38,7 +38,7 @@ if [[ $1 == ubuntu || $1 == ubuntu-test || $1 == ubuntu-dev || $1 == ubuntu-inst
         profile+=(--installed)
         dtb=mt6789-xiaomi-yunluo-installed.dtb
         sed -i -e '/^# CONFIG_SWAP is not set$/d' -e '/^CONFIG_USB_MUSB_GADGET=y$/d' \
-            -e 's/^CONFIG_LOCALVERSION="-yunluo-mainline"$/CONFIG_LOCALVERSION="-yunluo-mainline-21"/' "$config"
+            -e 's/^CONFIG_LOCALVERSION="-yunluo-mainline"$/CONFIG_LOCALVERSION="-yunluo-mainline-33"/' "$config"
         cat mainline/install/system.config >> "$config"
     fi
 fi
@@ -75,7 +75,7 @@ if [[ $1 == dtbs ]]; then exit 0; fi
 "${kmake[@]}" Image.gz
 release=$(cat "$obj/include/config/kernel.release")
 expected=7.4.0-yunluo-mainline
-if [[ $1 == ubuntu-install ]]; then expected+=-21; fi
+if [[ $1 == ubuntu-install ]]; then expected+=-33; fi
 [[ $release == "$expected" ]] || { echo "Unexpected release $release" >&2; exit 1; }
 cmp "$obj/arch/arm64/kernel/yunluo.dtb" "$images/$dtb"
 gzip -t "$obj/arch/arm64/boot/Image.gz"
