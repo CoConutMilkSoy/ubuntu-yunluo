@@ -72,3 +72,47 @@
 -			return ret;
 +		if (ret < 0 || bat_temperature_volt < 50 || bat_temperature_volt > 2750)
 +			return -EHOSTDOWN;
+--- a/mtk_battery_algo.c
++++ b/mtk_battery_algo.c
+@@ -867 +866,0 @@
+-	int D_Remain = 0;
+@@ -887,20 +886,9 @@
+-	/* calculate ui lt_gap */
+-	D_Remain = algo->soc * algo->quse_tb1 / 10000;
+-	algo->lt_gap =
+-		D_Remain * gm->fg_cust_data.diff_soc_setting
+-		/ algo->ui_soc;
+-
+-	if (algo->lt_gap < (algo->quse_tb1 / 1000))
+-		algo->lt_gap = algo->quse_tb1 / 1000;
+-
+-	if (algo->ui_soc <= 100)
+-		algo->lt_gap = algo->quse_tb1 / 200;
+-
+-	if (algo->lt_gap < CAR_MIN_GAP)
+-		algo->lt_gap = CAR_MIN_GAP;
+-
+-	bm_debug("[%s]car:%d quse_tb1[%d %d] gap[%d %d][%d]\n",
+-		__func__,
+-		algo->car, algo->quse_tb1,
+-		algo->soc, algo->ht_gap,
+-		algo->lt_gap, D_Remain);
++	/* UI and the OCV estimate can legitimately differ after termination.
++	 * Use one percent of the temperature-adjusted capacity in either
++	 * direction. diff_soc_setting controls the separate INT1 cadence.
++	 */
++	algo->lt_gap = algo->ht_gap;
++
++	bm_debug("[%s]car:%d quse_tb1[%d %d] gap[%d %d]\n",
++		__func__, algo->car, algo->quse_tb1, algo->soc,
++		algo->ht_gap, algo->lt_gap);
+@@ -1503 +1491 @@
+-	ui_gap_ht = delta_car_bat0 * UNIT_TRANS_100 / algo->ht_gap;
++	ui_gap_ht = DIV_ROUND_CLOSEST(delta_car_bat0 * UNIT_TRANS_100, algo->ht_gap);
+@@ -1553,5 +1541 @@
+-	if (algo->ui_soc > algo->soc && algo->soc >= 100) {
+-		ui_gap_lt = delta_car_bat0 * UNIT_TRANS_100 / algo->lt_gap;
+-		ui_gap_lt = ui_gap_lt * algo->ui_soc / algo->soc;
+-	} else
+-		ui_gap_lt = delta_car_bat0 * UNIT_TRANS_100 / algo->lt_gap;
++	ui_gap_lt = DIV_ROUND_CLOSEST(delta_car_bat0 * UNIT_TRANS_100, algo->lt_gap);
