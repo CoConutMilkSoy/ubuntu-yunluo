@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Redmi AIQ · ISP 调试台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="iris" aria-hidden="true"></div>
+    <div><strong>Redmi <b>AIQ</b></strong><span>ISP 调试台</span></div>
+  </div>
+  <div class="cameras" role="group" aria-label="摄像头">
+    <button data-camera="gc08a3" aria-pressed="true">后摄 <small>GC08A3</small></button>
+    <button data-camera="hi846" aria-pressed="false">前摄 <small>HI846</small></button>
+  </div>
+  <button id="connection" title="刷新连接状态"><i></i><span>正在连接</span><small id="host"></small></button>
+</header>
+<div class="toolbar">
+  <div class="file-group">
+    <button id="open">打开 IQ</button>
+    <input type="file" accept=".json,application/json" id="file" hidden>
+    <button id="save">导出</button>
+    <button id="undo" aria-label="撤销" title="撤销 (Ctrl+Z)" disabled>↶</button>
+    <button id="redo" aria-label="重做" title="重做 (Ctrl+Shift+Z)" disabled>↷</button>
+    <span class="fileinfo" id="filename"></span>
+  </div>
+  <div class="board-group">
+    <button id="read" data-board>读取平板</button>
+    <button id="trial" class="outline" data-board>试调 30 秒</button>
+    <button id="deploy" class="primary" data-board>备份并部署</button>
+  </div>
+</div>
+<div class="workspace">
+  <nav aria-label="调校项目">
+    <div class="nav-title">图像管线</div>
+    <button data-page="ae"><small>AE</small>自动曝光</button>
+    <button data-page="awb"><small>AWB</small>白平衡</button>
+    <button data-page="color"><small>CCM</small>色彩校正</button>
+    <button data-page="gamma"><small>GGM</small>伽马曲线</button>
+    <button data-page="lens"><small>LSC</small>镜头与校准</button>
+    <button data-page="noise"><small>NR</small>降噪与锐化</button>
+    <div class="nav-title">检查与发布</div>
+    <button data-page="compare"><small>A/B</small>实拍对比</button>
+    <button data-page="json"><small>{ }</small>完整 JSON</button>
+    <button data-page="diff"><small>Δ</small>校验与差异 <span id="count"></span></button>
+    <button data-page="device"><small>IQ</small>平板配置</button>
+    <div class="nav-foot"><span>MT6789 · ISP6s</span><small>1632 × 1224 · YUYV</small></div>
+  </nav>
+  <main id="editor" aria-busy="true">
+    <p>正在载入调校表…</p>
+  </main>
+  <aside>
+    <div class="aside-title"><h2>取景检查</h2><button class="link" data-board id="live-preview">实时预览</button></div>
+    <button id="preview" aria-label="采集当前画面" data-board>
+      <div class="reticle"><span class="lens-icon"></span><span>采集当前画面</span></div>
+      <img id="still" alt="平板实拍预览" hidden>
+    </button>
+    <small id="capture-id" class="muted"></small>
+    <div class="row buttons">
+      <button id="capture" data-board>采集一帧</button>
+      <button id="ab" data-board>实拍 A/B</button>
+    </div>
+    <div class="aside-title"><h2>RAW 直方图</h2><small id="live" class="muted">等待采集</small></div>
+    <canvas id="histogram" height="100" aria-label="原始绿色通道的 16 档直方图"></canvas>
+    <dl id="metrics"></dl>
+    <div class="aside-title"><h2>配置状态</h2><button class="link" id="validate">校验 IQ</button></div>
+    <div class="versions">
+      <div>编辑中 <code id="edit-tag">—</code></div>
+      <div>平板 <code id="board-tag">—</code></div>
+      <div>已应用到帧 <code id="frame-tag">—</code></div>
+    </div>
+    <div id="trial-state" hidden>
+      <p id="remaining"></p>
+      <button id="cancel" data-board>立即结束试调</button>
+    </div>
+  </aside>
+</div>
+<footer role="status" aria-live="polite"><span id="message"></span><span id="state"></span></footer>
+<dialog id="confirm">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-detail"></p>
+    <div class="row end">
+      <button value="back">取消</button>
+      <button value="yes" class="primary" id="confirm-btn">确认</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="viewer">
+  <button id="close-viewer" aria-label="关闭预览">×</button>
+  <img alt="实拍原图">
+</dialog>
+</body>
+</html>

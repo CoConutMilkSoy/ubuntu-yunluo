@@ -14,6 +14,7 @@
 | `mainline/install/` | 持久启动、版本化模块包、systemd 服务和安装脚本 |
 | `mainline/camera/`、`packaging/camera/` | V4L2 摄像头驱动、ISP6s 硬件任务与原厂调校表 |
 | [`mainline/camera/redmiaiq/`](docs/19-redmiaiq.md) | C 语言 3A 服务、本地 IQ 配置、原厂算法对照测试 |
+| [`tools/isp_tuner/`](tools/isp_tuner/README.md) | 前后摄 IQ 编辑、实拍对比、试调、部署与恢复 |
 | `mainline/ubuntu/yunluo-display.c` | L83 面板、MT6789 硬件翻页与 DMA-BUF 扫描输出 |
 | `mainline/motion/` | Bosch BMA4xy 加速度计 SPI 和 IIO 驱动 |
 | `mainline/audio/` | 内置扬声器和麦克风的驱动补丁与构建脚本 |
@@ -83,6 +84,7 @@ git lfs pull --include='runtime/base/ubuntu-26.04-gnome50-arm64.tar.zst'
 - [x] 实体音量加减键和 GNOME 音量调节
 - [x] 前后摄像头硬件 ISP 和 GNOME 相机切换
 - [x] V4L2 Media Controller、ISP 直接写入采集队列、redmiaiq 热调与模组 EEPROM 校准
+- [x] ISP 调试台、实拍 A/B 与平板端 IQ 部署
 - [ ] ISP6s 多帧、HDR 和原厂动态场景处理的完整验证
 
 ## 开源说明
