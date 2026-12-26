@@ -2,11 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 set -eu
 cd /usr/lib/yunluo-mainline-test/radio
-test -e /run/yun-radio/ready
 while read -r module; do
     insmod "./$module"
 done < bluetooth.modules
-test -c /dev/stpbt
+test -L /sys/bus/platform/devices/mt6631-stp/driver
 # BlueZ may already have skipped its start at boot before HCI was registered.
 systemctl --no-block start bluetooth.service
-exec python3 -I -u bt_bridge_syncfix.py --run

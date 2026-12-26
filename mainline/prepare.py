@@ -17,6 +17,8 @@ UBUNTU = HERE / "ubuntu"
 # Earlier managed trees lack backups for newly added driver hooks. Import
 # them only if they match the pinned upstream source.
 PLATFORM_HOOKS = {
+    "include/net/bluetooth/hci.h": "556b6549f5662b74961699b890eb7066e6e9c8512d073b7a52ef5e7af8b58a9d",
+    "net/bluetooth/hci_event.c": "a1a4f98e5301ce1f92af80a97e7854a8c6668c307348dea93d9d610bb6e409d1",
     "drivers/cpuidle/cpuidle-psci.c": "935e5c27320763886ae7c4c052a581e6f6fe2f651104dea139e8322c8833cc7a",
     "drivers/gpu/drm/sysfb/Makefile": "99e2e990913a148b6b5d9fadca01348a2d531b8d6f4b1de36f1d5b5a25ad2e39",
     "drivers/gpu/drm/sysfb/Kconfig": "45cd02c4e8d9d245d6197c09157a2502f8209fde057cdea347a961eb48d0c945",
@@ -116,7 +118,8 @@ def prepare(ubuntu, installed=False):
         shutil.copytree(KERNEL / ".yunluo-original", staging, dirs_exist_ok=True)
         patches = [HERE / "arm64-lk.patch"]
         if ubuntu:
-            patches.extend([UBUNTU / "platform.patch", UBUNTU / "gpu-time.patch"])
+            patches.extend([UBUNTU / "platform.patch", UBUNTU / "gpu-time.patch",
+                            HERE / "wifi/hci.patch"])
         for patch in patches:
             subprocess.run(["patch", "-s", "--batch", "--fuzz=0", "-p1", "-d", staging,
                             "-i", patch], check=True)

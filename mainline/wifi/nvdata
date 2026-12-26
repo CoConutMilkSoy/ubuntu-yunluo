@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# The records belong to the tablet, never to the redistributable firmware.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+partition=/dev/disk/by-partlabel/nvdata
+runtime=/run/yun-radio
+firmware=/lib/firmware/$(uname -r)
+test -b "$partition"
+test -d "$runtime"
+stage=$(mktemp -d "$runtime/.nvdata.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+for name in WIFI BT_Addr; do
+    # debugfs defaults to read-only. No journal replay or filesystem mount.
+    debugfs -R "cat /APCFG/APRDEB/$name" "$partition" >"$stage/$name"
+    test -s "$stage/$name" || { echo "Missing NVDATA record $name" >&2; exit 1; }
+done
+mkdir -p "$firmware"
+if [ ! -L "$firmware/yunluo" ]; then
+    ln -sT "$runtime" "$firmware/yunluo"
+fi
+test "$(readlink "$firmware/yunluo")" = "$runtime"
+for name in WIFI BT_Addr; do
+    mv -fT "$stage/$name" "$runtime/$name"
+done

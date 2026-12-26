@@ -7,6 +7,6 @@ ConditionPathExists=!/etc/yunluo-audio.disabled
 
 [Service]
 Type=oneshot
-ExecStart=/usr/lib/yunluo-mainline-33/audio
+ExecStart=/usr/lib/yunluo-mainline-34/audio
 TimeoutStartSec=40
 RemainAfterExit=yes

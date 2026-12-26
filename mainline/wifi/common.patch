@@ -14,32 +14,45 @@
 +KO_CODE_PATH := $(abspath $(src))
  
  ccflags-y += -I$(KO_CODE_PATH)/common_main/linux/include
-@@ -260,5 +260,4 @@
+@@ -156,13 +156,3 @@
+-$(MODULE_NAME)-objs += common_detect/wmt_detect_pwr.o
+-$(MODULE_NAME)-objs += common_detect/wmt_detect.o
+-$(MODULE_NAME)-objs += common_detect/sdio_detect.o
+-$(MODULE_NAME)-objs += common_detect/mtk_wcn_stub_alps.o
+-$(MODULE_NAME)-objs += common_detect/wmt_gpio.o
+-
+-$(MODULE_NAME)-objs += common_detect/drv_init/fm_drv_init.o
+-$(MODULE_NAME)-objs += common_detect/drv_init/conn_drv_init.o
+-$(MODULE_NAME)-objs += common_detect/drv_init/bluetooth_drv_init.o
+-$(MODULE_NAME)-objs += common_detect/drv_init/wlan_drv_init.o
+-$(MODULE_NAME)-objs += common_detect/drv_init/common_drv_init.o
+-$(MODULE_NAME)-objs += common_detect/drv_init/gps_drv_init.o
+-
++$(MODULE_NAME)-objs += common_detect/mtk_wcn_stub_alps.o
++$(MODULE_NAME)-objs += common_detect/wmt_gpio.o
++$(MODULE_NAME)-objs += yunluo-wmt.o axi-adapter.o
+@@ -182 +172 @@
+-ccflags-y += -D WMT_CREATE_NODE_DYNAMIC=1
++ccflags-y += -D WMT_CREATE_NODE_DYNAMIC=0
+@@ -260,5 +250,4 @@
  $(MODULE_NAME)-objs += common_main/linux/bgw_desense.o
  $(MODULE_NAME)-objs += common_main/linux/wmt_idc.o
 -$(MODULE_NAME)-objs += common_main/linux/stp_uart.o
  $(MODULE_NAME)-objs += common_main/linux/wmt_dbg.o
  $(MODULE_NAME)-objs += common_main/linux/stp_dbg.o
---- a/common_detect/drv_init/common_drv_init.c
-+++ b/common_detect/drv_init/common_drv_init.c
-@@ -42,8 +42,4 @@
- 	WMT_DETECT_PR_DBG("COMBO COMMON driver init, i_ret:%d\n", i_ret);
- 
--	/* STP-UART driver init */
--	i_ret_tmp = mtk_wcn_stp_uart_drv_init();
--	i_ret += i_ret_tmp;
--	WMT_DETECT_PR_DBG("STP-UART driver init, i_ret:%d\n", i_ret);
- 
- 	/* STP-SDIO driver init */
---- a/common_detect/wmt_detect.c
-+++ b/common_detect/wmt_detect.c
-@@ -331,5 +331,5 @@
- 	}
- 
--	pDetectClass = class_create(THIS_MODULE, WMT_DETECT_DEVICE_NAME);
-+	pDetectClass = class_create(WMT_DETECT_DEVICE_NAME);
- 	if (IS_ERR(pDetectClass)) {
- 		WMT_DETECT_PR_ERR("class create fail, error code(%ld)\n", PTR_ERR(pDetectClass));
+--- a/common_detect/mtk_wcn_stub_alps.c
++++ b/common_detect/mtk_wcn_stub_alps.c
+@@ -27,4 +27,4 @@
+-/* kernel wmt_build_in_adapter.c already has these, so always ignored */
+-#ifdef MTK_WCN_REMOVE_KERNEL_MODULE
+-#undef MTK_WCN_REMOVE_KERNEL_MODULE
+-#endif
++/* Use the vendor's local WMT callbacks. There is no built-in Android
++ * connectivity adapter or second module to forward them to on this board.
++ */
++#define MTK_WCN_REMOVE_KERNEL_MODULE
+@@ -70 +69,0 @@
+-#include <wmt_build_in_adapter.h>
 --- a/common_detect/wmt_gpio.c
 +++ b/common_detect/wmt_gpio.c
 @@ -315,6 +315,5 @@
@@ -59,6 +72,240 @@
 +#include <linux/gpio/consumer.h>
  #include <linux/pinctrl/consumer.h>
  #include <linux/pinctrl/pinctrl.h>
+--- a/common_main/core/include/psm_core.h
++++ b/common_main/core/include/psm_core.h
+@@ -243,0 +244 @@
++void stp_psm_note_rx(void);
+--- a/common_main/core/include/wmt_lib.h
++++ b/common_main/core/include/wmt_lib.h
+@@ -165 +165 @@
+-	PF_WMT_CB fDrvRst[WMTDRV_TYPE_MAX];
++	PF_WMT_CB __rcu fDrvRst[WMTDRV_TYPE_MAX];
+--- a/common_main/core/psm_core.c
++++ b/common_main/core/psm_core.c
+@@ -35 +35 @@
+-static UINT32 stp_traffic_current;
++static atomic_t stp_traffic_current = ATOMIC_INIT(0);
+@@ -641,0 +642,5 @@
++void stp_psm_note_rx(void)
++{
++	atomic_inc(&stp_traffic_current);
++}
++
+@@ -655 +660 @@
+-	stp_traffic_start = stp_traffic_current;
++	stp_traffic_start = atomic_read(&stp_traffic_current);
+@@ -1297,3 +1302,3 @@
+-	if (stp_traffic_start != stp_traffic_current) {
+-		STP_PSM_PR_DBG("Timer extension due to ongoing traffic (%d, %d)\n",
+-					stp_traffic_start, stp_traffic_current);
++	if (stp_traffic_start != atomic_read(&stp_traffic_current)) {
++		STP_PSM_PR_DBG("Timer extension due to ongoing traffic (%d, %d)\n",
++					stp_traffic_start, atomic_read(&stp_traffic_current));
+@@ -1543 +1548 @@
+-	stp_traffic_current++;
++	atomic_inc(&stp_traffic_current);
+@@ -1600 +1605 @@
+-	stp_traffic_current++;
++	atomic_inc(&stp_traffic_current);
+--- a/common_main/core/stp_core.c
++++ b/common_main/core/stp_core.c
+@@ -80,2 +80,2 @@
+-#define STP_BT_STK_IS_BLUEZ(x) ((x).f_bluez == (STP_BLUE_Z))
+-#define STP_SET_BT_STK(x, v) ((x).f_bluez = (v))
++#define STP_BT_STK_IS_BLUEZ(x) (READ_ONCE((x).f_bluez) == STP_BLUE_Z)
++#define STP_SET_BT_STK(x, v) WRITE_ONCE((x).f_bluez, (v))
+@@ -269,0 +270,6 @@
++		/* Direct HCI delivery bypasses the legacy receive queue's
++		 * traffic accounting. Keep the idle timer aware of BT RX.
++		 */
++#ifdef CONFIG_POWER_SAVING_SUPPORT
++		stp_psm_note_rx();
++#endif
+@@ -1329,0 +1336,6 @@
++		/* Direct HCI delivery bypasses the legacy receive queue's
++		 * traffic accounting. Keep the idle timer aware of BT RX.
++		 */
++#ifdef CONFIG_POWER_SAVING_SUPPORT
++		stp_psm_note_rx();
++#endif
+--- a/common_main/core/stp_exp.c
++++ b/common_main/core/stp_exp.c
+@@ -78 +78 @@
+-static MTK_WCN_STP_IF_RX stp_if_rx;
++static MTK_WCN_STP_IF_RX __rcu stp_if_rx;
+@@ -94,4 +94,8 @@
+-	if (stp_if_rx == 0x0)
+-		return -1;
+-	(*stp_if_rx)(data, size);
+-	return 0;
++	MTK_WCN_STP_IF_RX rx;
++
++	rcu_read_lock();
++	rx = rcu_dereference(stp_if_rx);
++	if (rx)
++		rx(data, size);
++	rcu_read_unlock();
++	return rx ? 0 : -ENODEV;
+@@ -181 +185,3 @@
+-	stp_if_rx = func;
++	rcu_assign_pointer(stp_if_rx, func);
++	if (!func)
++		synchronize_rcu();
+--- a/common_main/core/wmt_conf.c
++++ b/common_main/core/wmt_conf.c
+@@ -567,0 +568,5 @@
++		/* Optional strings and arrays may be absent from WMT_SOC.cfg. */
++		if ((field->writer == wmt_conf_write_string ||
++		     field->writer == wmt_conf_write_byte_array) &&
++		    !*(void **)((u8 *)pWmtDev + (long)field->param1))
++			continue;
+--- a/common_main/core/wmt_core.c
++++ b/common_main/core/wmt_core.c
+@@ -3458 +3458 @@
+-	} else {
++	} else if (gMtkWmtCtx.wmtHifConf.hifType != WMT_HIF_BTIF) {
+--- a/common_main/core/wmt_ctrl.c
++++ b/common_main/core/wmt_ctrl.c
+@@ -108 +107,0 @@
+-static INT32 wmt_ctrl_get_rom_patch_info(P_WMT_CTRL_DATA pWmtCtrlData);
+@@ -162 +160,0 @@
+-	[WMT_CTRL_GET_ROM_PATCH_INFO] = wmt_ctrl_get_rom_patch_info,
+@@ -647,46 +644,0 @@
+-INT32 wmt_ctrl_get_rom_patch_info(P_WMT_CTRL_DATA pWmtCtrlData)
+-{
+-	P_DEV_WMT pDev = &gDevWmt;	/* single instance */
+-	UINT32 type = 0;
+-	struct wmt_rom_patch_info *pPatchinfo = NULL;
+-	PUINT8 pNbuf = NULL;
+-	PUINT8 pAbuf = NULL;
+-	INT32 ret = 0;
+-	UINT8 cmdStr[NAME_MAX + 1] = { 0 };
+-
+-	type = pWmtCtrlData->au4CtrlData[0];
+-	WMT_DBG_FUNC("rom patch type is %d\n", type);
+-	pDev->ip_ver = pWmtCtrlData->au4CtrlData[3];
+-	pDev->fw_ver = pWmtCtrlData->au4CtrlData[4];
+-	WMT_DBG_FUNC("ip version is [%x] [%x]\n", pDev->ip_ver, pDev->fw_ver);
+-
+-	if (!pDev->pWmtRomPatchInfo[WMTDRV_TYPE_WMT]) {
+-		osal_snprintf(cmdStr, NAME_MAX, "srh_rom_patch");
+-		ret = wmt_ctrl_ul_cmd(pDev, cmdStr);
+-		if (ret) {
+-			WMT_WARN_FUNC("wmt_ctrl_ul_cmd fail(%d)\n", ret);
+-			return -1;
+-		}
+-	}
+-
+-	if (type < WMTDRV_TYPE_ANT) {
+-		pPatchinfo = pDev->pWmtRomPatchInfo[type];
+-		pNbuf = (PUINT8) pWmtCtrlData->au4CtrlData[1];
+-		pAbuf = (PUINT8) pWmtCtrlData->au4CtrlData[2];
+-		if (pPatchinfo) {
+-			osal_memcpy(pNbuf, pPatchinfo->patchName, osal_sizeof(pPatchinfo->patchName));
+-			osal_memcpy(pAbuf, pPatchinfo->addRess, osal_sizeof(pPatchinfo->addRess));
+-			WMT_DBG_FUNC("get 4 address bytes is 0x%2x,0x%2x,0x%2x,0x%2x",
+-					pAbuf[0], pAbuf[1], pAbuf[2], pAbuf[3]);
+-		} else {
+-			WMT_ERR_FUNC("NULL patchinfo pointer\n");
+-			ret = 1;
+-		}
+-	} else {
+-		WMT_ERR_FUNC("rom patch type %d is error!\n", type);
+-		ret = -1;
+-	}
+-
+-	return ret;
+-}
+-
+--- a/common_main/core/wmt_ic_soc.c
++++ b/common_main/core/wmt_ic_soc.c
+@@ -46,0 +47 @@
++#include "yunluo-rom.h"
+@@ -3530,17 +3531,9 @@
+-	for (type = WMTDRV_TYPE_BT; type < WMTDRV_TYPE_ANT; type++) {
+-		osal_memset(gFullPatchName, 0, osal_sizeof(gFullPatchName));
+-
+-		ctrlData.ctrlId = WMT_CTRL_GET_ROM_PATCH_INFO;
+-		ctrlData.au4CtrlData[0] = type;
+-		ctrlData.au4CtrlData[1] = (SIZE_T)&gFullPatchName;
+-		ctrlData.au4CtrlData[2] = (SIZE_T)&addressByte;
+-		ctrlData.au4CtrlData[3] = ip_ver;
+-		ctrlData.au4CtrlData[4] = fw_ver;
+-		iRet = wmt_ctrl(&ctrlData);
+-		if (iRet > 0) {
+-			WMT_INFO_FUNC("There is no need to download (%d) type patch!\n", type);
+-			continue;
+-		} else if (iRet < 0) {
+-			WMT_ERR_FUNC("failed to get patch (type: %d, ret: %d)\n", type, iRet);
+-			goto done;
+-		}
++	gDevWmt.ip_ver = ip_ver;
++	gDevWmt.fw_ver = fw_ver;
++	if (ip_ver != 0x100c0000 || (fw_ver & 0xffff) != 0x8a00)
++		return -ENODEV;
++
++	for (type = WMTDRV_TYPE_BT; type < WMTDRV_TYPE_ANT; type++) {
++		if (!yunluo_roms[type].name)
++			continue;
++		strscpy(gFullPatchName, yunluo_roms[type].name, sizeof(gFullPatchName));
+@@ -3560,0 +3554,8 @@
++		iRet = yunluo_check_rom(type, pBuf, patchSize);
++		if (iRet) {
++			WMT_ERR_FUNC("Invalid ROM patch %s\n", gFullPatchName);
++			goto done;
++		}
++		addressByte[0] = 0;
++		memcpy(addressByte + 1, pBuf + 25, 3);
++
+@@ -3627,2 +3628,4 @@
+-			} else
+-				WMT_ERR_FUNC("ioremap fail\n");
++			} else {
++				WMT_ERR_FUNC("ioremap fail\n");
++				iRet = -ENOMEM;
++			}
+@@ -3653,2 +3656,4 @@
+-		} else
+-			WMT_ERR_FUNC("The rom patch is too big to overflow on EMI\n");
++		} else {
++			WMT_ERR_FUNC("ROM patch exceeds EMI region\n");
++			iRet = -EFBIG;
++		}
+--- a/common_main/core/wmt_lib.c
++++ b/common_main/core/wmt_lib.c
+@@ -52,0 +53,4 @@
++#include <linux/srcu.h>
++
++/* Reset handlers may sleep and live in separately unloaded modules. */
++DEFINE_STATIC_SRCU(wmt_reset_srcu);
+@@ -2169,10 +2173,9 @@
+-		/* <1> check if reset callback is registered */
+-		if (pDevWmt->rFdrvCb.fDrvRst[i]) {
+-			/* <2> send the msg to this subfucntion */
+-			/*src, dst, msg_type, msg_data, msg_size */
+-			pDevWmt->rFdrvCb.fDrvRst[i] (WMTDRV_TYPE_WMT, i, WMTMSG_TYPE_RESET, &msg,
+-						     sizeof(ENUM_WMTRSTMSG_TYPE_T));
+-			WMT_INFO_FUNC("type = %s, msg sent\n", drv_name[i]);
+-		} else {
+-			WMT_DBG_FUNC("type = %s, unregistered\n", drv_name[i]);
+-		}
++		int idx = srcu_read_lock(&wmt_reset_srcu);
++		PF_WMT_CB cb = srcu_dereference(pDevWmt->rFdrvCb.fDrvRst[i],
++					      &wmt_reset_srcu);
++
++		if (cb) {
++			cb(WMTDRV_TYPE_WMT, i, WMTMSG_TYPE_RESET, &msg, sizeof(msg));
++			WMT_INFO_FUNC("type = %s, msg sent\n", drv_name[i]);
++		}
++		srcu_read_unlock(&wmt_reset_srcu, idx);
+@@ -2477 +2480 @@
+-		pWmtDev->rFdrvCb.fDrvRst[eType] = pCb;
++		rcu_assign_pointer(pWmtDev->rFdrvCb.fDrvRst[eType], pCb);
+@@ -2493 +2496,2 @@
+-		pWmtDev->rFdrvCb.fDrvRst[eType] = NULL;
++		rcu_assign_pointer(pWmtDev->rFdrvCb.fDrvRst[eType], NULL);
++		synchronize_srcu(&wmt_reset_srcu);
 --- a/common_main/linux/fw_log_wmt.c
 +++ b/common_main/linux/fw_log_wmt.c
 @@ -137,5 +137,5 @@
@@ -68,6 +315,22 @@
 +	fw_log_wmt_class = class_create(DRIVER_NAME);
  	if (IS_ERR(fw_log_wmt_class)) {
  		pr_err("class_create fail\n");
+--- a/common_main/linux/hif_sdio.c
++++ b/common_main/linux/hif_sdio.c
+@@ -47 +47 @@
+-#include <wmt_build_in_adapter.h>
++#include <mtk_wcn_cmb_stub.h>
+@@ -263,5 +263,5 @@
+-			wmt_export_mtk_wcn_sdio_irq_flag_set(0);
+-	} else {
+-		atomic_inc(&hif_sdio_irq_enable_flag);
+-		if (atomic_read(&hif_sdio_irq_enable_flag) == 1)
+-			wmt_export_mtk_wcn_sdio_irq_flag_set(1);
++			mtk_wcn_sdio_irq_flag_set(0);
++	} else {
++		atomic_inc(&hif_sdio_irq_enable_flag);
++		if (atomic_read(&hif_sdio_irq_enable_flag) == 1)
++			mtk_wcn_sdio_irq_flag_set(1);
 --- a/common_main/linux/include/osal.h
 +++ b/common_main/linux/include/osal.h
 @@ -140,5 +140,5 @@
@@ -147,7 +410,24 @@
 +#include <linux/suspend.h>
  #else
  #include <linux/fb.h>
-@@ -224,16 +224,5 @@
+@@ -144,0 +145 @@
++#if WMT_CREATE_NODE_DYNAMIC
+@@ -152,0 +154,2 @@
++#endif
++
+@@ -181,5 +184,6 @@
+-static atomic_t g_es_lr_flag_for_quick_sleep = ATOMIC_INIT(1); /* for ctrl quick sleep flag */
+-static atomic_t g_es_lr_flag_for_lpbk_onoff = ATOMIC_INIT(0); /* for ctrl lpbk on off */
+-
+-/*BLANK on/off ctrl for wmt varabile*/
+-static atomic_t g_es_lr_flag_for_blank = ATOMIC_INIT(0); /* for ctrl blank flag */
++/* Runtime begins awake. Only the PM notifier may enable per-packet sleep. */
++static atomic_t g_es_lr_flag_for_quick_sleep = ATOMIC_INIT(0);
++static atomic_t g_es_lr_flag_for_lpbk_onoff = ATOMIC_INIT(0); /* for ctrl lpbk on off */
++
++/*BLANK on/off ctrl for wmt varabile*/
++static atomic_t g_es_lr_flag_for_blank = ATOMIC_INIT(1); /* for ctrl blank flag */
+@@ -224,16 +228,5 @@
  static INT32 wmt_fb_notifier_callback(struct notifier_block *nb, ULONG value, PVOID v)
  {
 -	int data = 0;
@@ -165,16 +445,14 @@
 +	if (value == PM_POST_SUSPEND) {
  			atomic_set(&g_es_lr_flag_for_quick_sleep, 0);
  			atomic_set(&g_es_lr_flag_for_lpbk_onoff, 1);
-@@ -244,5 +233,5 @@
+@@ -244,5 +237,5 @@
  			else
  				schedule_work(&gPwrOnOffWork);
 -		} else if (data == MTK_DISP_BLANK_POWERDOWN) {
 +		} else if (value == PM_SUSPEND_PREPARE) {
  			atomic_set(&g_es_lr_flag_for_quick_sleep, 1);
  			atomic_set(&g_es_lr_flag_for_lpbk_onoff, 0);
-@@ -250,11 +239,6 @@
- 			WMT_WARN_FUNC("@@@@@@@@@@wmt enter early POWERDOWN @@@@@@@@@@@@@@\n");
- 			schedule_work(&gPwrOnOffWork);
+@@ -252,7 +245,2 @@
 -		} else {
 -			WMT_WARN_FUNC("@@@@@@@@@@data(%d) is not UNBLANK or POWERDOWN @@@@@@@@@@@@@@\n", data);
 -		}
@@ -184,48 +462,81 @@
 -	return 0;
 +	}
 +	return NOTIFY_DONE;
- }
- #else
-@@ -1532,5 +1516,5 @@
+@@ -771,0 +760 @@
++#if WMT_CREATE_NODE_DYNAMIC
+@@ -1532,5 +1521,5 @@
  	P_CONSYS_EMI_ADDR_INFO emiInfo = mtk_wcn_consys_soc_get_emi_phy_add();
  
 -	pVma->vm_flags &= ~(VM_WRITE | VM_MAYWRITE);
 +	vm_flags_clear(pVma, VM_WRITE | VM_MAYWRITE);
  	WMT_INFO_FUNC("WMT_mmap start:%lu end:%lu size: %lu buffer id=%lu\n",
  		pVma->vm_start, pVma->vm_end,
-@@ -1640,5 +1624,5 @@
- 
- #if WMT_CREATE_NODE_DYNAMIC
+@@ -1579,0 +1569,2 @@
++#endif /* WMT_CREATE_NODE_DYNAMIC */
++
+@@ -1602,2 +1593,4 @@
+-	dev_t devID = MKDEV(gWmtMajor, 0);
+-	INT32 cdevErr = -1;
++#if WMT_CREATE_NODE_DYNAMIC
++	dev_t devID = MKDEV(gWmtMajor, 0);
++	INT32 cdevErr = -1;
++#endif
+@@ -1623,0 +1617 @@
++#if WMT_CREATE_NODE_DYNAMIC
+@@ -1641,2 +1635 @@
+-#if WMT_CREATE_NODE_DYNAMIC
 -	wmt_class = class_create(THIS_MODULE, "stpwmt");
 +	wmt_class = class_create("stpwmt");
- 	if (IS_ERR(wmt_class))
- 		goto error;
-@@ -1705,5 +1689,5 @@
+@@ -1696,0 +1690,3 @@
++	/* Kernel WMT owns the integrated transport, independent of file opens. */
++	gWmtClose = 0;
++	hif_info = 1;
+@@ -1705,5 +1701,5 @@
  	wmt_fb_notifier.notifier_call = wmt_fb_notifier_callback;
  #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
 -	ret = mtk_disp_notifier_register("wmt_driver", &wmt_fb_notifier);
 +	ret = register_pm_notifier(&wmt_fb_notifier);
  #else
  	ret = fb_register_client(&wmt_fb_notifier);
-@@ -1719,5 +1703,4 @@
+@@ -1719,5 +1715,4 @@
  	/* called in do_common_drv_init() */
  #else
 -	mtk_wcn_stp_uart_drv_init();
  	mtk_wcn_stp_sdio_drv_init();
  #endif
-@@ -1767,5 +1750,5 @@
+@@ -1740 +1734,0 @@
+-#endif
+@@ -1749,0 +1744,3 @@
++#endif
++	stp_drv_exit();
++	mtk_wcn_hif_sdio_driver_exit();
+@@ -1758 +1755,3 @@
+-	dev_t dev = MKDEV(gWmtMajor, 0);
++#if WMT_CREATE_NODE_DYNAMIC
++	dev_t dev = MKDEV(gWmtMajor, 0);
++#endif
+@@ -1767,5 +1766,5 @@
  #else
  #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
 -	mtk_disp_notifier_unregister(&wmt_fb_notifier);
 +	unregister_pm_notifier(&wmt_fb_notifier);
  #else
  	fb_unregister_client(&wmt_fb_notifier);
-@@ -1774,5 +1757,4 @@
- 
- 	wmt_dev_patch_info_free();
+@@ -1775,2 +1774,3 @@
+-	wmt_dev_patch_info_free();
 -	mtk_wcn_stp_uart_drv_exit();
- 	mtk_wcn_stp_sdio_drv_exit();
- 
++	cancel_work_sync(&gPwrOnOffWork);
++	gWmtClose = 1;
++	wmt_dev_patch_info_free();
+@@ -1802,4 +1802,4 @@
+-#endif
+-	cdev_del(&gWmtCdev);
+-	unregister_chrdev_region(dev, WMT_DEV_NUM);
+-	gWmtMajor = -1;
++	cdev_del(&gWmtCdev);
++	unregister_chrdev_region(dev, WMT_DEV_NUM);
++	gWmtMajor = -1;
++#endif
 --- a/common_main/platform/mt6789.c
 +++ b/common_main/platform/mt6789.c
 @@ -45,5 +45,5 @@
@@ -277,6 +588,9 @@
 +			return ret;
  
  		ret = device_init_wakeup(&(pdev->dev), true);
+@@ -722 +720 @@
+-			consys_dl_rom_patch(consys_ver_id, consys_fw_ver);
++			check = consys_dl_rom_patch(consys_ver_id, consys_fw_ver);
 --- a/common_main/platform/mtk_wcn_consys_hw.c
 +++ b/common_main/platform/mtk_wcn_consys_hw.c
 @@ -42,5 +42,5 @@
@@ -356,7 +670,10 @@
 +		return -EINVAL;
  
  	wmt_thermal_register(pdev);
-@@ -445,6 +416,11 @@
+@@ -417,0 +389,2 @@
++		if (!pConnsysEmiStart)
++			return -ENOMEM;
+@@ -445,6 +418,11 @@
  	mtk_wcn_get_regmap(pdev);
  #endif
 -	if (wmt_consys_ic_ops->consys_ic_pmic_get_from_dts)
@@ -370,26 +687,43 @@
 +	}
  
  	consys_pinctrl = devm_pinctrl_get(&pdev->dev);
-@@ -470,5 +446,5 @@
+@@ -470,5 +448,5 @@
  	}
  
 -	wifi_ant_swap_gpio_pin_num = of_get_named_gpio(pdev->dev.of_node, "wifi_ant_swap_gpio", 0);
 +	wifi_ant_swap_gpio_pin_num = -ENOENT /* Yunluo has no antenna switch GPIO */;
  	WMT_PLAT_PR_INFO("ant swap pin number:%d\n", wifi_ant_swap_gpio_pin_num);
  
-@@ -489,5 +465,5 @@
+@@ -489,5 +467,5 @@
  }
  
 -static INT32 mtk_wmt_remove(struct platform_device *pdev)
 +static void mtk_wmt_remove(struct platform_device *pdev)
  {
  	if (wmt_consys_ic_ops->consys_ic_need_store_pdev) {
-@@ -510,5 +486,4 @@
+@@ -510,5 +488,4 @@
  
  	atomic_set(&g_probe_called, 0);
 -	return 0;
  }
  
+@@ -1060,7 +1037,6 @@
+-		WMT_PLAT_PR_ERR("WMT platform driver registered failed(%d)\n", iRet);
+-	else {
+-		while (atomic_read(&g_probe_called) == 0 && retry < 100) {
+-			osal_sleep_ms(50);
+-			retry++;
+-			WMT_PLAT_PR_INFO("g_probe_called = 0, retry = %d\n", retry);
+-		}
++		return iRet;
++	while (!atomic_read(&g_probe_called) && retry++ < 100)
++		osal_sleep_ms(50);
++	if (!atomic_read(&g_probe_called)) {
++		platform_driver_unregister(&mtk_wmt_dev_drv);
++		return -ENODEV;
+@@ -1088 +1064 @@
+-		pr_notice("[%s] register_pm_notifier fail %d\n", __func__, iRet);
++		platform_driver_unregister(&mtk_wmt_dev_drv);
 --- a/debug_utility/connsys_debug_utility.c
 +++ b/debug_utility/connsys_debug_utility.c
 @@ -133,5 +133,5 @@

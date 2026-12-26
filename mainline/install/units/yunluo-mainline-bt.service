@@ -5,4 +5,6 @@ After=yunluo-mainline-radio.service
 ConditionPathExists=!/etc/yunluo-radio.disabled
 
 [Service]
-ExecStart=/usr/lib/yunluo-mainline-33/bluetooth
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/yunluo-mainline-34/bluetooth

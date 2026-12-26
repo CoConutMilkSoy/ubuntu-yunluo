@@ -15,17 +15,16 @@ test -e ../ready
 test ! -e /etc/yunluo-radio.disabled
 test -d /sys/bus/platform/devices/18002000.consys
 test -d /sys/bus/platform/devices/18000000.wifi
-install -m644 regulatory.db regulatory.db.p7s /lib/firmware/
+install -d -m755 "/lib/firmware/$(uname -r)"
+install -m644 regulatory.db regulatory.db.p7s ./*.cfg ./*.bin "/lib/firmware/$(uname -r)/"
+./nvdata
 for name in rfkill cfg80211 mmc_core; do
     insmod "./$name.ko"
 done
 test -L /sys/bus/platform/devices/mt6358-regulator/driver
-for name in btif_drv connadp wmt_drv; do
+for name in btif_drv wmt_drv; do
     insmod "./$name.ko"
 done
-python3 -I wmt_loader.py
-python3 -I wmt_common_init.py
-insmod ./wmt_chrdev_wifi.ko
+test -L /sys/bus/platform/devices/18002000.consys/driver
 insmod ./wlan_drv_gen4m_6789.ko
-test -c /dev/wmtWifi
-exec python3 -I -u wmt_launcher.py
+test -d /sys/class/net/wlan0

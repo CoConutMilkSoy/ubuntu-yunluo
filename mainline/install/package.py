@@ -13,11 +13,22 @@ ROOT = HERE.parents[1]
 UBUNTU = HERE.parent / "ubuntu"
 OUT = ROOT / "build/mainline/ubuntu"
 OBJ = OUT / "linux"
-RELEASE = "7.4.0-yunluo-mainline-33"
+RELEASE = "7.4.0-yunluo-mainline-34"
 
 
 def sha(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def radio_firmware():
+    checks = (ROOT / "runtime/SHA256SUMS").read_text().splitlines()
+    for name in ("WMT_SOC.cfg", "wifi.cfg", "txpowerctrl.cfg",
+                 "WIFI_RAM_CODE_soc2_2_1d_1.bin", "soc2_2_ram_mcu_1d_1_hdr.bin",
+                 "soc2_2_ram_wifi_1d_1_hdr.bin", "soc2_2_ram_bt_1d_1_hdr.bin"):
+        source = ROOT / "runtime/firmware" / name
+        if f"{sha(source)}  firmware/{name}" not in checks:
+            raise SystemExit(f"Radio firmware digest mismatch for {name}")
+        yield source
 
 
 def install_file(src, dst, mode=0o644):
@@ -33,7 +44,7 @@ def package(dest, build_id):
         lib.mkdir(parents=True)
         (root / "lib").symlink_to("usr/lib")
         modules = lib / "modules" / RELEASE
-        base = lib / "yunluo-mainline-33"
+        base = lib / "yunluo-mainline-34"
         base.mkdir()
         assert (OBJ / "include/config/kernel.release").read_text().strip() == RELEASE
         order = (OBJ / "modules.order").read_text().splitlines()
@@ -45,8 +56,8 @@ def package(dest, build_id):
         (modules / "modules.order").write_text("\n".join(names) + "\n")
         for f in ("modules.builtin", "modules.builtin.modinfo"):
             install_file(OBJ / f, modules / f)
-        for name in ("btif_drv", "connadp", "wmt_drv", "wmt_chrdev_wifi",
-                     "wlan_drv_gen4m_6789", "bt_drv_connac1x", "yun_guard"):
+        for name in ("btif_drv", "wmt_drv", "mt6631-stp",
+                     "wlan_drv_gen4m_6789", "yun_guard"):
             ko = name + ".ko"
             folder = OUT / "guard" if name == "yun_guard" else OUT.parent / "radio"
             install_file(folder / ko, modules / "extra" / ko)
@@ -71,40 +82,35 @@ def package(dest, build_id):
                        check=True)
         for name in ("yun-sensors", "yun-isp", "yun_camera", "mtk_iommu", "mtk-smi",
                      "yunluo-bma4xy", "mt6779-keypad", "mtk-pmic-keys", "panfrost", "mtk-pmic-wrap", "yun_guard", "wlan_drv_gen4m_6789",
-                     "bt_drv_connac1x", "mediatek", "novatek-nt36523", "mt6358_battery",
+                     "mt6631-stp", "mediatek", "novatek-nt36523", "mt6358_battery",
                      "yunluo-usb-power", "yunluo-typec", "mt6359-auxadc", "rtc-mt6397",
                      "snd-soc-mt6366", "snd-soc-mt6789-afe", "snd-soc-sipa", "mt6789-mt6366"):
             subprocess.run(["modprobe", "-d", root, "-S", RELEASE, "--show-depends", name],
                            check=True, stdout=subprocess.DEVNULL)
         for f in ("regulatory.db", "regulatory.db.p7s"):
             install_file(HERE.parent / "wifi/regdb" / f, lib / "firmware" / RELEASE / f)
+        for fw in radio_firmware():
+            install_file(fw, lib / "firmware" / RELEASE / fw.name)
         for f in ("platform", "radio", "bluetooth", "power", "otg", "audio"):
             install_file(HERE / f, base / f, 0o755)
-        for f in ("wmt_common_init.py", "wmt_loader.py", "wmt_launcher.py",
-                  "bt_bridge_syncfix.py", "wait.sh"):
-            install_file(ROOT / "packaging/radio" / f, base / f, 0o755)
+        install_file(HERE.parent / "wifi/nvdata", base / "nvdata", 0o755)
         install_file(HERE / "charge-cycles.py", base / "charge-cycles.py")
         install_file(HERE / "session-display.py", base / "session-display.py")
         install_file(UBUNTU / "lid-backlight.py", base / "lid-backlight.py")
-        install_file(HERE / "generator", lib / "systemd/system-generators/yunluo-mainline-33", 0o755)
+        install_file(HERE / "generator", lib / "systemd/system-generators/yunluo-mainline-34", 0o755)
         install_file(HERE / "shell.conf",
                      lib / "systemd/user/org.gnome.Shell@.service.d/101-yunluo-redraw.conf")
         for unit in (HERE / "units").glob("*.service"):
             install_file(unit, base / "units" / unit.name)
-        wifi = (UBUNTU / "wifi-up").read_text()
-        assert "/usr/lib/yunluo-mainline-test/radio" in wifi
-        (base / "wifi-up").write_text(wifi.replace("/usr/lib/yunluo-mainline-test/radio",
-                                                   "/usr/lib/yunluo-mainline-33"))
         usb = (UBUNTU / "usb-debug").read_text().split("step=sshd\n")[0]
         assert "report network" in usb and "insmod /usr/lib/yunluo-mainline-test/mediatek.ko" in usb
         usb = usb.replace("insmod /usr/lib/yunluo-mainline-test/mediatek.ko", "modprobe mediatek")
         (base / "usb").write_text(usb.replace("temporary Ubuntu overlay", "installed Ubuntu system") +
                                    "trap - EXIT\n")
-        for name in ("usb", "wifi-up"):
-            (base / name).chmod(0o755)
+        (base / "usb").chmod(0o755)
         ordered = ("mtk-pmic-wrap mt6397 mt6358-regulator mediatek mediatek-cpufreq-hw "
                    "lvts_thermal panfrost ktz8866 i2c-mt65xx btif_drv wmt_drv "
-                   "wlan_drv_gen4m_6789 bt_drv_connac1x mt6358_battery yunluo-usb-power "
+                   "wlan_drv_gen4m_6789 mt6631_stp mt6358_battery yunluo-usb-power "
                    "mt6359-auxadc rtc-mt6397 mt635x-efuse snd-soc-mt6366 "
                    "snd-soc-mt6789-afe snd-soc-sipa mt6789-mt6366 mtk-sp-spk-amp "
                    "mtk-afe-external").split()

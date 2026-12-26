@@ -60,6 +60,8 @@ def pack_modules(kernel, target, modules, skip):
 
 
 def pack_radio(tree):
+    from install.package import radio_firmware
+
     modules = ROOT / "build/mainline/radio"
     db = HERE / "wifi/regdb"
     radio = tree / "yunluo/radio"
@@ -67,14 +69,14 @@ def pack_radio(tree):
     for folder in (modules, db):
         subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=folder, check=True)
     for name in ("rfkill", "cfg80211", "mmc_core", "mtk-pmic-wrap", "mt6397",
-                 "mt6358-regulator", "btif_drv", "connadp", "wmt_drv",
-                 "wmt_chrdev_wifi", "wlan_drv_gen4m_6789"):
+                 "mt6358-regulator", "btif_drv", "wmt_drv",
+                 "wlan_drv_gen4m_6789"):
         shutil.copyfile(modules / (name + ".ko"), radio / (name + ".ko"))
     kernel = ROOT / "build/mainline/ubuntu/linux"
     shutil.copyfile(kernel.parent / "guard/yun_guard.ko", radio / "yun_guard.ko")
-    bt = pack_modules(kernel, radio, ["bluetooth", "hci_uart", "hidp", "rfcomm"], ["rfkill"])
-    shutil.copyfile(modules / "bt_drv_connac1x.ko", radio / "bt_drv_connac1x.ko")
-    (radio / "bluetooth.modules").write_text("\n".join([*bt, "bt_drv_connac1x.ko", ""]))
+    bt = pack_modules(kernel, radio, ["bluetooth", "hidp", "rfcomm"], ["rfkill"])
+    shutil.copyfile(modules / "mt6631-stp.ko", radio / "mt6631-stp.ko")
+    (radio / "bluetooth.modules").write_text("\n".join([*bt, "mt6631-stp.ko", ""]))
     for name, roots in (("cpufreq", ["mediatek-cpufreq-hw"]), ("panfrost", ["panfrost"]),
                         ("backlight", ["i2c-mt65xx", "ktz8866"]),
                         ("thermal", ["lvts_thermal"])):
@@ -82,12 +84,14 @@ def pack_radio(tree):
         (radio / (name + ".modules")).write_text("\n".join([*order, ""]))
     for name in ("regulatory.db", "regulatory.db.p7s"):
         shutil.copyfile(db / name, radio / name)
-    for name in ("wmt_loader.py", "wmt_common_init.py", "wmt_launcher.py", "wait.sh", "bt_bridge_syncfix.py"):
-        shutil.copyfile(ROOT / "packaging/radio" / name, radio / name)
-    for name in ("radio-init", "wifi-up", "wifi-ssh", "wifi-dispatch", "bt-init", "platform-init", "lid-backlight.py"):
+    for fw in radio_firmware():
+        shutil.copyfile(fw, radio / fw.name)
+    shutil.copyfile(HERE / "wifi/nvdata", radio / "nvdata")
+    for name in ("radio-init", "wifi-ssh", "wifi-dispatch", "bt-init", "platform-init", "lid-backlight.py"):
         shutil.copyfile(HERE / "ubuntu" / name, radio / name)
     for path in radio.iterdir():
-        path.chmod(0o644 if path.suffix in (".ko", ".py", ".db", ".p7s", ".modules") else 0o755)
+        path.chmod(0o644 if path.suffix in (".ko", ".py", ".db", ".p7s", ".modules",
+                                           ".cfg", ".bin") else 0o755)
     manifest = "".join(f"{digest(p)}  {p.name}\n" for p in sorted(radio.iterdir()))
     (radio / "SHA256SUMS").write_text(manifest)
 

@@ -2,18 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 set -eu
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-cd /usr/lib/yunluo-mainline-33
+cd /usr/lib/yunluo-mainline-34
 test -d /sys/bus/platform/devices/18002000.consys
 test -d /sys/bus/platform/devices/18000000.wifi
 test -L /sys/bus/platform/devices/mt6358-regulator/driver
-for name in rfkill cfg80211 mmc_core btif_drv connadp wmt_drv; do
+./nvdata
+for name in rfkill cfg80211 mmc_core btif_drv wmt_drv; do
     modprobe "$name"
 done
-if [ ! -c /dev/stpwmt ]; then
-    [ -L /sys/bus/platform/devices/18002000.consys/driver ] || python3 -I wmt_loader.py
-    python3 -I wmt_common_init.py
-fi
-modprobe wmt_chrdev_wifi
+test -L /sys/bus/platform/devices/18002000.consys/driver
 modprobe wlan_drv_gen4m_6789
-test -c /dev/wmtWifi
-exec python3 -I -u wmt_launcher.py
+test -d /sys/class/net/wlan0

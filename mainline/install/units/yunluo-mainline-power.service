@@ -5,6 +5,6 @@ After=yunluo-mainline-platform.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/lib/yunluo-mainline-33/power
+ExecStart=/usr/lib/yunluo-mainline-34/power
 TimeoutStartSec=30
 RemainAfterExit=yes

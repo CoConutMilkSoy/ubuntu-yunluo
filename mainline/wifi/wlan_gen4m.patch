@@ -9,41 +9,97 @@
  #ccflags-y += -DLINUX -D$(WLAN_CHIP_ID)
 --- a/common/wlan_lib.c
 +++ b/common/wlan_lib.c
-@@ -9276,5 +9276,5 @@
+@@ -5241 +5241 @@
+-	struct CMD_NVRAM_SETTING *prCmdNvramSettings;
++	uint32_t status;
+@@ -5333,0 +5334,6 @@
++			if (u4NvramFragmentSize > sizeof(*prCmdNvramFragment) ||
++			    u4NvramOffset + NVRAM_TAG_HDR_SIZE > sizeof(*prRegInfo->prNvramSettings)) {
++				kalMemFree(prCmdNvramFragment, VIR_MEM_TYPE,
++					   sizeof(*prCmdNvramFragment));
++				return WLAN_STATUS_INVALID_LENGTH;
++			}
+@@ -5344 +5350 @@
+-			wlanSendSetQueryCmd(prAdapter,
++			status = wlanSendSetQueryCmd(prAdapter,
+@@ -5350,0 +5357,5 @@
++			if (status != WLAN_STATUS_PENDING) {
++				kalMemFree(prCmdNvramFragment, VIR_MEM_TYPE,
++					   sizeof(*prCmdNvramFragment));
++				return status;
++			}
+@@ -5378,18 +5389,8 @@
+-		prCmdNvramSettings = (struct CMD_NVRAM_SETTING *)kalMemAlloc(
+-				      sizeof(struct CMD_NVRAM_SETTING),
+-				      VIR_MEM_TYPE);
+-
+-		kalMemCopy(&prCmdNvramSettings->rNvramSettings,
+-			   &prRegInfo->prNvramSettings->u2Part1OwnVersion,
+-			   sizeof(struct CMD_NVRAM_SETTING));
+-		ASSERT(sizeof(struct WIFI_CFG_PARAM_STRUCT) == 2048);
+-		wlanSendSetQueryCmd(prAdapter,
+-				    CMD_ID_SET_NVRAM_SETTINGS,
+-				    TRUE,
+-				    FALSE,
+-				    FALSE, NULL, NULL,
+-				    sizeof(*prCmdNvramSettings),
+-				    (uint8_t *) prCmdNvramSettings, NULL, 0);
+-
+-		kalMemFree(prCmdNvramSettings, VIR_MEM_TYPE,
+-				   sizeof(struct CMD_NVRAM_SETTING));
++		/* wlanSendSetQueryCmd copies the record into its own queue. */
++		status = wlanSendSetQueryCmd(prAdapter, CMD_ID_SET_NVRAM_SETTINGS,
++					    TRUE, FALSE, FALSE, NULL, NULL,
++					    sizeof(struct CMD_NVRAM_SETTING),
++					    (uint8_t *)prRegInfo->prNvramSettings,
++					    NULL, 0);
++		if (status != WLAN_STATUS_PENDING)
++			return status;
+@@ -9276,5 +9277,5 @@
  
  	cmd_v1.itemStringLength = args_size[ED_STRING_SITE];
 -	strncpy(cmd_v1.itemString, args[ED_STRING_SITE],
 +	kalStrnCpy(cmd_v1.itemString, args[ED_STRING_SITE],
  		cmd_v1.itemStringLength);
  	DBGLOG(INIT, INFO, "itemString:");
-@@ -9333,5 +9333,5 @@
+@@ -9333,5 +9334,5 @@
  	} else if (cmd_v1.itemType == ITEM_TYPE_STR) {
  		cmd_v1.itemValueLength = args_size[ED_VALUE_SITE];
 -		strncpy(cmd_v1.itemValue, args[ED_VALUE_SITE],
 +		kalStrnCpy(cmd_v1.itemValue, args[ED_VALUE_SITE],
  			cmd_v1.itemValueLength);
  	}
-@@ -13558,5 +13558,5 @@
+@@ -11813,2 +11814,2 @@
+-	/* Query setting from wifi adaptor module */
+-	u4Events = get_low_latency_mode();
++	/* Start associations in the default latency mode. */
++	u4Events = 0;
+@@ -13558,5 +13559,5 @@
  {
  #if KERNEL_VERSION(4, 15, 0) <= LINUX_VERSION_CODE
 -	struct GLUE_INFO *prGlueInfo = from_timer(prGlueInfo, timer, rTpeTimer);
 +	struct GLUE_INFO *prGlueInfo = timer_container_of(prGlueInfo, timer, rTpeTimer);
  #else
  	struct GLUE_INFO *prGlueInfo = (struct GLUE_INFO *)ulData;
-@@ -13624,5 +13624,5 @@
+@@ -13624,5 +13625,5 @@
  		return;
  
 -	del_timer_sync(&(prGlueInfo->rTpeTimer));
 +	timer_delete_sync(&(prGlueInfo->rTpeTimer));
  }
  
-@@ -13709,5 +13709,5 @@
+@@ -13709,5 +13710,5 @@
  			/* Timeout already, flush out directly. */
  			if (timer_pending(&prGlueInfo->rTpeTimer))
 -				del_timer(&prGlueInfo->rTpeTimer);
 +				timer_delete(&prGlueInfo->rTpeTimer);
  			wlanTpeFlush(prGlueInfo);
  			kalSetEvent(prGlueInfo);
+--- a/include/config.h
++++ b/include/config.h
+@@ -1447 +1447 @@
+-#define CFG_WLAN_ASSISTANT_NVRAM		1
++#define CFG_WLAN_ASSISTANT_NVRAM		0
 --- a/nic/nic_tx.c
 +++ b/nic/nic_tx.c
 @@ -5223,5 +5223,5 @@
@@ -216,48 +272,53 @@
  		/* rCmdUpdate.rVHtCap */
 --- a/os/linux/gl_init.c
 +++ b/os/linux/gl_init.c
-@@ -133,5 +133,5 @@
- MODULE_AUTHOR(NIC_AUTHOR);
- MODULE_DESCRIPTION(NIC_DESC);
+@@ -79,0 +80 @@
++#include "yunluo-nvdata.h"
+@@ -133,3 +134,4 @@
+-MODULE_AUTHOR(NIC_AUTHOR);
+-MODULE_DESCRIPTION(NIC_DESC);
 -MODULE_SUPPORTED_DEVICE(NIC_NAME);
++MODULE_FIRMWARE(YUNLUO_WIFI_FILE);
++MODULE_AUTHOR(NIC_AUTHOR);
++MODULE_DESCRIPTION(NIC_DESC);
 +
- 
- /* MODULE_LICENSE("MTK Propietary"); */
-@@ -729,21 +729,22 @@
- };
- #else /* CFG_ENABLE_UNIFY_WIPHY */
-+#include "yunluo-cfg80211.h"
- static struct cfg80211_ops mtk_cfg_ops = {
- 	.add_virtual_intf = mtk_cfg_add_iface,
- 	.del_virtual_intf = mtk_cfg_del_iface,
- 	.change_virtual_intf = mtk_cfg_change_iface,
+@@ -731,17 +733,18 @@
+-static struct cfg80211_ops mtk_cfg_ops = {
+-	.add_virtual_intf = mtk_cfg_add_iface,
+-	.del_virtual_intf = mtk_cfg_del_iface,
+-	.change_virtual_intf = mtk_cfg_change_iface,
 -	.add_key = mtk_cfg_add_key,
 -	.get_key = mtk_cfg_get_key,
 -	.del_key = mtk_cfg_del_key,
 -	.set_default_mgmt_key = mtk_cfg_set_default_mgmt_key,
 -	.set_default_key = mtk_cfg_set_default_key,
 -	.get_station = mtk_cfg_get_station,
+-#if CFG_SUPPORT_TDLS
+-	.change_station = mtk_cfg_change_station,
+-	.add_station = mtk_cfg_add_station,
+-	.tdls_oper = mtk_cfg_tdls_oper,
+-	.tdls_mgmt = mtk_cfg_tdls_mgmt,
+-#endif
+-	.del_station = mtk_cfg_del_station,	/* AP/P2P use this function */
++#include "yunluo-cfg80211.h"
++static struct cfg80211_ops mtk_cfg_ops = {
++	.add_virtual_intf = mtk_cfg_add_iface,
++	.del_virtual_intf = mtk_cfg_del_iface,
++	.change_virtual_intf = mtk_cfg_change_iface,
 +	.add_key = yunluo_add_key,
 +	.get_key = yunluo_get_key,
 +	.del_key = yunluo_del_key,
 +	.set_default_mgmt_key = yunluo_set_default_mgmt_key,
 +	.set_default_key = yunluo_set_default_key,
 +	.get_station = yunluo_get_station,
- #if CFG_SUPPORT_TDLS
--	.change_station = mtk_cfg_change_station,
--	.add_station = mtk_cfg_add_station,
++#if CFG_SUPPORT_TDLS
 +	.change_station = yunluo_change_station,
 +	.add_station = yunluo_add_station,
- 	.tdls_oper = mtk_cfg_tdls_oper,
--	.tdls_mgmt = mtk_cfg_tdls_mgmt,
--#endif
--	.del_station = mtk_cfg_del_station,	/* AP/P2P use this function */
++	.tdls_oper = mtk_cfg_tdls_oper,
 +	.tdls_mgmt = yunluo_tdls_mgmt,
 +#endif
 +	.del_station = yunluo_del_station,	/* AP/P2P use this function */
- 	.scan = mtk_cfg_scan,
- #if KERNEL_VERSION(4, 5, 0) <= CFG80211_VERSION_CODE
-@@ -773,7 +774,7 @@
+@@ -773,7 +776,7 @@
  
  	/* Action Frame TX/RX */
 -	.remain_on_channel = mtk_cfg_remain_on_channel,
@@ -267,14 +328,14 @@
 +	.mgmt_tx = yunluo_mgmt_tx,
  	/* .mgmt_tx_cancel_wait        = mtk_cfg80211_mgmt_tx_cancel_wait, */
  #if KERNEL_VERSION(5, 8, 0) > CFG80211_VERSION_CODE
-@@ -789,5 +790,5 @@
+@@ -789,5 +792,5 @@
  
  #if (CFG_SUPPORT_DFS_MASTER == 1)
 -	.start_radar_detection = mtk_cfg_start_radar_detection,
 +	.start_radar_detection = yunluo_start_radar_detection,
  #if KERNEL_VERSION(3, 13, 0) <= CFG80211_VERSION_CODE
  	.channel_switch = mtk_cfg_channel_switch,
-@@ -801,10 +802,10 @@
+@@ -801,10 +804,10 @@
  	.disassoc = mtk_cfg_disassoc,
  	.start_ap = mtk_cfg_start_ap,
 -	.change_beacon = mtk_cfg_change_beacon,
@@ -291,28 +352,61 @@
 +	.get_tx_power = yunluo_get_txpower,
  #endif
  	.update_ft_ies = mtk_cfg80211_update_ft_ies,
-@@ -2195,5 +2196,5 @@
+@@ -2195,5 +2198,5 @@
  	spin_lock_init(&prNetDevPrivate->napi_spinlock);
  	prNetDevPrivate->napi.dev = prDev;
 -	netif_napi_add(prNetDevPrivate->napi.dev,
 +	netif_napi_add_weight(prNetDevPrivate->napi.dev,
  		&prNetDevPrivate->napi, kal_napi_poll, 64);
  	DBGLOG(INIT, INFO,
-@@ -2266,5 +2267,5 @@
+@@ -2266,5 +2269,5 @@
  
  	COPY_MAC_ADDR(prAisBssInfo->aucOwnMacAddr, sa->sa_data);
 -	COPY_MAC_ADDR(ndev->dev_addr, sa->sa_data);
 +	eth_hw_addr_set(ndev, sa->sa_data);
  	DBGLOG(INIT, INFO,
  		"[wlan%d] Set connect random macaddr to " MACSTR ".\n",
-@@ -2858,5 +2859,5 @@
+@@ -2858,5 +2861,5 @@
  	.ndo_set_rx_mode = wlanSetMulticastList,
  	.ndo_get_stats = wlanGetStats,
 -	.ndo_do_ioctl = wlanDoIOCTL,
 +	.ndo_eth_ioctl = wlanDoIOCTL,
  	.ndo_start_xmit = wlanHardStartXmit,
  	.ndo_init = wlanInit,
-@@ -5081,6 +5082,5 @@
+@@ -2967 +2970 @@
+-static void wlanCreateWirelessDevice(void)
++static void wlanCreateWirelessDevice(struct device *parent)
+@@ -2982 +2985 @@
+-			return;
++			goto free_wdev;
+@@ -3156,0 +3160,3 @@
++	set_wiphy_dev(prWiphy, parent);
++	ether_addr_copy(prWiphy->perm_addr, g_aucNvram +
++			offsetof(struct WIFI_CFG_PARAM_STRUCT, aucMacAddress));
+@@ -3382,5 +3387,0 @@
+-	/* Some kernel API (ex: cfg80211_get_drvinfo) will use wiphy_dev().
+-	 * Without set_wiphy_dev(prWdev->wiphy, prDev), those API will crash.
+-	 */
+-	set_wiphy_dev(prWdev->wiphy, prDev);
+-
+@@ -3614,12 +3614,0 @@
+-	/* prWdev: base AIS dev
+-	 * Because the interface dev (ex: usb_device) would be free
+-	 * after un-plug event. Should set the wiphy->dev->parent which
+-	 * pointer to the interface dev to NULL. Otherwise, the corresponding
+-	 * system operation (poweroff, suspend) might reference it.
+-	 * set_wiphy_dev(wiphy, NULL): set the wiphy->dev->parent = NULL
+-	 * The set_wiphy_dev(prWdev->wiphy, prDev) is done in wlanNetCreate.
+-	 * But that is after wiphy_register, and will cause exception in
+-	 * wiphy_unregister(), if do not set_wiphy_dev(wiphy, NULL).
+-	 */
+-	set_wiphy_dev(prWdev->wiphy, NULL);
+-
+@@ -4847,3 +4835,0 @@
+-#if CFG_MTK_ANDROID_WMT
+-	update_driver_loaded_status(prGlueInfo->u4ReadyFlag);
+-#endif
+@@ -5081,6 +5067,5 @@
  							rStatus);
  		} else {
 -			kalMemCopy(prGlueInfo->prDevHandler->dev_addr,
@@ -320,7 +414,7 @@
 +			eth_hw_addr_set(prGlueInfo->prDevHandler, (const u8 *)&MacAddr.sa_data);
  			kalMemCopy(prGlueInfo->prDevHandler->perm_addr,
  					prGlueInfo->prDevHandler->dev_addr,
-@@ -5097,7 +5097,5 @@
+@@ -5097,7 +5082,5 @@
  			prDevHandler = wlanGetNetDev(prGlueInfo, 1);
  			if (prDevHandler) {
 -				kalMemCopy(prDevHandler->dev_addr,
@@ -329,7 +423,27 @@
 +				eth_hw_addr_set(prDevHandler, (const u8 *)&prAdapter->rWifiVar.aucMacAddress1);
  				kalMemCopy(prDevHandler->perm_addr,
  					prDevHandler->dev_addr,
-@@ -6215,6 +6213,6 @@
+@@ -5181,3 +5163,0 @@
+-#if (CFG_ENABLE_WIFI_DIRECT && CFG_MTK_ANDROID_WMT)
+-	register_set_p2p_mode_handler(set_p2p_mode_handler);
+-#endif
+@@ -5275,3 +5254,0 @@
+-#if CFG_MTK_ANDROID_WMT
+-		update_driver_loaded_status(prGlueInfo->u4ReadyFlag);
+-#endif
+@@ -5467,3 +5443,0 @@
+-#if CFG_MTK_ANDROID_WMT
+-	update_driver_loaded_status(prGlueInfo->u4ReadyFlag);
+-#endif
+@@ -6116,3 +6089,0 @@
+-#if (CFG_ENABLE_WIFI_DIRECT && CFG_MTK_ANDROID_WMT)
+-	register_set_p2p_mode_handler(NULL);
+-#endif
+@@ -6146,3 +6116,0 @@
+-#if CFG_MTK_ANDROID_WMT
+-	update_driver_loaded_status(prGlueInfo->u4ReadyFlag);
+-#endif
+@@ -6215,6 +6183,6 @@
  	if (HAL_IS_TX_DIRECT(prAdapter)) {
  		if (prAdapter->fgTxDirectInited) {
 -			del_timer_sync(&prAdapter->rTxDirectSkbTimer);
@@ -338,6 +452,87 @@
 +			timer_delete_sync(&prAdapter->rTxDirectHifTimer);
  		}
  	}
+@@ -6344 +6312,18 @@
+-/* 1 Module Entry Point */
++static void exitWlan(void);
++
++/* Called during AXI probe, after device-core resource checks. */
++int yunluo_create_wiphy(struct device *parent)
++{
++	int ret;
++
++	static_assert(sizeof(struct WIFI_CFG_PARAM_STRUCT) == 2048);
++	ret = yunluo_read_nvdata(parent, YUNLUO_WIFI_FILE, g_aucNvram,
++				 sizeof(struct WIFI_CFG_PARAM_STRUCT),
++				 offsetof(struct WIFI_CFG_PARAM_STRUCT, aucMacAddress));
++	if (ret)
++		return ret;
++	g_NvramFsm = NVRAM_STATE_READY;
++	wlanCreateWirelessDevice(parent);
++	return gprWdev[0] ? 0 : -ENOMEM;
++}
++
+@@ -6406,8 +6390,0 @@
+-	wlanCreateWirelessDevice();
+-	if (gprWdev[0] == NULL)
+-		return -ENOMEM;
+-
+-	WIPHY_PRIV(wlanGetWiphy(), prGlueInfo);
+-	if (gprWdev[0])
+-		glP2pCreateWirelessDevice(prGlueInfo);
+-
+@@ -6429,4 +6406,4 @@
+-	if (ret == -EIO) {
+-		kalUninitIOBuffer();
+-		return ret;
+-	}
++	if (ret)
++		goto release_buffers;
++	WIPHY_PRIV(wlanGetWiphy(), prGlueInfo);
++	glP2pCreateWirelessDevice(prGlueInfo);
+@@ -6455,3 +6432,23 @@
+-	g_u4WlanInitFlag = 1;
+-	DBGLOG(INIT, INFO, "initWlan::End\n");
+-
++	if (!mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI)) {
++		exitWlan();
++		return -EIO;
++	}
++	g_u4WlanInitFlag = 1;
++	if (g_NvramFsm != NVRAM_STATE_SEND_TO_FW || !prGlueInfo->prDevHandler ||
++	    !ether_addr_equal(prGlueInfo->prDevHandler->perm_addr,
++			      wlanGetWiphy()->perm_addr)) {
++		pr_err("yunluo: Wi-Fi calibration or factory MAC not applied\n");
++		exitWlan();
++		return -EIO;
++	}
++	pr_info("yunluo: Gen4m factory NVRAM queued, permanent MAC verified\n");
++	return 0;
++
++release_buffers:
++#if WLAN_INCLUDE_PROC
++	procUninitProcFs();
++#endif
++#if WLAN_INCLUDE_SYS
++	sysUninitSysFs();
++#endif
++	kalUninitIOBuffer();
+@@ -6472,0 +6470,5 @@
++#if CFG_CHIP_RESET_SUPPORT
++	glResetUninit();
++#endif
++	if (g_u4WlanInitFlag)
++		mtk_wcn_wmt_func_off(WMTDRV_TYPE_WIFI);
+@@ -6486 +6488,3 @@
+-			unregister_netdev(gprWdev[u4Idx]->netdev);
++			if (gprNetdev[u4Idx]->reg_state == NETREG_REGISTERED)
++				unregister_netdev(gprNetdev[u4Idx]);
++			free_netdev(gprNetdev[u4Idx]);
+@@ -6506,4 +6509,0 @@
+-#if CFG_CHIP_RESET_SUPPORT
+-	glResetUninit();
+-#endif
+-
 --- a/os/linux/gl_kal.c
 +++ b/os/linux/gl_kal.c
 @@ -77,5 +77,5 @@
@@ -741,6 +936,32 @@
 -}
 +		&prP2PInfo->chandefCsa, 0);
 +}
+--- a/os/linux/gl_rst.c
++++ b/os/linux/gl_rst.c
+@@ -298,0 +299,2 @@
++	cancel_work_sync(&wifi_rst.rst_trigger_work);
++	cancel_work_sync(&wifi_rst.rst_work);
+@@ -431,5 +433,8 @@
+-	int32_t ret;
+-#if CFG_WMT_RESET_API_SUPPORT
+-	/* wlanOnAtReset(); */
+-	ret = wifi_reset_end(rst->rst_data);
+-#if (CFG_SUPPORT_CONNINFRA == 1)
++	int32_t ret __maybe_unused;
++#if CFG_WMT_RESET_API_SUPPORT
++#if (CFG_SUPPORT_CONNINFRA == 0)
++	if (rst->rst_data == RESET_SUCCESS &&
++	    !mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI))
++		pr_err("yunluo: WMT failed to restore Wi-Fi after reset\n");
++#else
++	ret = wifi_reset_end(rst->rst_data);
+@@ -628 +633,5 @@
+-				wifi_reset_start();
++				if (gprWdev[0] && gprWdev[0]->netdev) {
++					struct PARAM_CUSTOM_P2P_SET_STRUCT off = {};
++
++					set_p2p_mode_handler(gprWdev[0]->netdev, off);
++				}
 --- a/os/linux/gl_wext.c
 +++ b/os/linux/gl_wext.c
 @@ -1146,20 +1146,20 @@
@@ -779,19 +1000,50 @@
  skip_indicate_event:
 --- a/os/linux/hif/axi/axi.c
 +++ b/os/linux/hif/axi/axi.c
-@@ -928,5 +928,5 @@
- }
- 
+@@ -732 +732,4 @@
+-	}
++		wifi_rsrv_mems[i].vir_base = NULL;
++	}
++	memset(&grMem, 0, sizeof(grMem));
++	of_reserved_mem_device_release(&pdev->dev);
+@@ -902,2 +905,4 @@
+-	if (!axiCsrIoremap(pdev))
+-		goto exit;
++	if (!axiCsrIoremap(pdev)) {
++		ret = -ENOMEM;
++		goto exit;
++	}
+@@ -916,0 +922,3 @@
++	ret = yunluo_create_wiphy(&pdev->dev);
++	if (ret)
++		goto exit;
+@@ -926,5 +934,13 @@
+-	DBGLOG(INIT, INFO, "mtk_axi_probe() done, ret: %d\n", ret);
+-	return ret;
+-}
+-
 -static int mtk_axi_remove(IN struct platform_device *pdev)
++	if (ret) {
++#if AXI_CFG_PREALLOC_MEMORY_BUFFER
++		axiFreeHifMem(pdev);
++#endif
++		axiCsrIounmap(pdev);
++		g_prPlatDev = NULL;
++		platform_set_drvdata(pdev, NULL);
++	}
++	DBGLOG(INIT, INFO, "mtk_axi_probe() done, ret: %d\n", ret);
++	return ret;
++}
++
 +static void mtk_axi_remove(IN struct platform_device *pdev)
- {
- #if (CFG_SUPPORT_POWER_THROTTLING == 1)
-@@ -950,5 +950,4 @@
- #endif
- 	platform_set_drvdata(pdev, NULL);
+@@ -952 +968 @@
 -	return 0;
- }
- 
++	g_prPlatDev = NULL;
+@@ -993,0 +1010,4 @@
++	if (ret == WLAN_STATUS_SUCCESS && !g_prPlatDev) {
++		platform_driver_unregister(&mtk_axi_driver);
++		return WLAN_STATUS_FAILURE;
++	}
 --- a/os/linux/hif/common/hal_pdma.c
 +++ b/os/linux/hif/common/hal_pdma.c
 @@ -1207,5 +1207,5 @@
@@ -844,6 +1096,10 @@
 +}
  #define kalStrCmp(ct, cs)                  strcmp(ct, cs)
  #define kalStrnCmp(ct, cs, n)              strncmp(ct, cs, n)
+--- a/os/linux/include/gl_os.h
++++ b/os/linux/include/gl_os.h
+@@ -1393,0 +1394 @@
++int yunluo_create_wiphy(struct device *parent);
 --- a/os/linux/plat/mt6789/plat_priv.c
 +++ b/os/linux/plat/mt6789/plat_priv.c
 @@ -67,45 +67,5 @@

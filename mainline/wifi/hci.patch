@@ -1,0 +1,25 @@
+Subject: [PATCH] Bluetooth: Apply the requested ACL packet types on MT6631 links
+
+MT6631 firmware may leave classic links in single-slot mode. Reapplying
+the existing connection policy restores multi-slot traffic for A2DP.
+Limit this to controllers that opt in, preserving LE and SCO setup.
+---
+diff --git a/include/net/bluetooth/hci.h b/include/net/bluetooth/hci.h
+--- a/include/net/bluetooth/hci.h
++++ b/include/net/bluetooth/hci.h
+@@ -377,0 +378,5 @@
++	/* Reapply the host's ACL packet mask after every BR/EDR connection.
++	 * Some controllers start incoming links in basic one-slot mode.
++	 */
++	HCI_QUIRK_SET_ACL_PKT_TYPE,
++
+diff --git a/net/bluetooth/hci_event.c b/net/bluetooth/hci_event.c
+--- a/net/bluetooth/hci_event.c
++++ b/net/bluetooth/hci_event.c
+@@ -3360,2 +3360,4 @@
+-		/* Set packet type for incoming connection */
+-		if (!conn->out && hdev->hci_ver < BLUETOOTH_VER_2_0) {
++		/* Reuse the negotiated host policy, including inverted EDR bits. */
++		if ((!conn->out && hdev->hci_ver < BLUETOOTH_VER_2_0) ||
++		    (conn->type == ACL_LINK &&
++		     hci_test_quirk(hdev, HCI_QUIRK_SET_ACL_PKT_TYPE))) {

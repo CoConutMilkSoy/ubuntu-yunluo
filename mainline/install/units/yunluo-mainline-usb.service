@@ -5,6 +5,6 @@ After=sys-kernel-config.mount systemd-udevd.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/lib/yunluo-mainline-33/usb
+ExecStart=/usr/lib/yunluo-mainline-34/usb
 RemainAfterExit=yes
 TimeoutStartSec=30

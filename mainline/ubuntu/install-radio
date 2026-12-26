@@ -13,9 +13,11 @@ Description=MT6789 WMT and Wi-Fi (mainline development)
 After=NetworkManager.service yunluo-usb-debug.service
 ConditionPathExists=!/etc/yunluo-radio.disabled
 [Service]
+Type=oneshot
+RemainAfterExit=yes
 RuntimeDirectory=yun-radio
+RuntimeDirectoryMode=0700
 ExecStart=$probe/radio/radio-init
-ExecStartPost=$probe/radio/wifi-up
 TimeoutStartSec=220
 UNIT
 # Start asynchronously. GDM and the recovery timer must not wait for WMT.
@@ -41,6 +43,8 @@ Description=MT6631 Bluetooth transport
 Requires=yunluo-mainline-radio.service
 After=yunluo-mainline-radio.service
 [Service]
+Type=oneshot
+RemainAfterExit=yes
 ExecStart=$probe/radio/bt-init
 UNIT
 mkdir -p "$units/yunluo-mainline-radio.service.wants"

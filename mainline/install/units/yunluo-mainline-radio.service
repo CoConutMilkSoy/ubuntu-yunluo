@@ -5,7 +5,9 @@ After=yunluo-mainline-platform.service NetworkManager.service
 ConditionPathExists=!/etc/yunluo-radio.disabled
 
 [Service]
+Type=oneshot
+RemainAfterExit=yes
 RuntimeDirectory=yun-radio
-ExecStart=/usr/lib/yunluo-mainline-33/radio
-ExecStartPost=/usr/lib/yunluo-mainline-33/wifi-up
+RuntimeDirectoryMode=0700
+ExecStart=/usr/lib/yunluo-mainline-34/radio
 TimeoutStartSec=90
