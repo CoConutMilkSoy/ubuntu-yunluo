@@ -185,6 +185,7 @@
 		};
 		camsv: camera@1a094000 {
 			compatible = "xiaomi,yunluo-camsv4";
+			interrupts = <GIC_SPI 361 IRQ_TYPE_LEVEL_HIGH>;
 			reg = <0 0x1a094000 0 0x1000>, <0 0x1a004000 0 0x4000>,
 			      <0 0x11c80000 0 0x10000>;
 			power-domains = <&spm 12>;

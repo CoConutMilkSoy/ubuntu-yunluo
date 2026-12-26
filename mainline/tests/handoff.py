@@ -218,6 +218,7 @@ def run():
                         f"wrong idle states on CPU {cpu}")
             print("LK handoff: PSCI idle states and broadcast timer OK")
             csi = "/soc/camera@1a094000"
+            require(get(result, csi, "interrupts", "u") == "0 361 4", "wrong CAMSV4 IRQ")
             dip = "/soc/isp@15021000"
             iommu = get(result, "/soc/iommu@14016000", "phandle", "u")
             for engine, larb, ports in ((csi, 13, range(6, 9)), (dip, 9, range(15))):

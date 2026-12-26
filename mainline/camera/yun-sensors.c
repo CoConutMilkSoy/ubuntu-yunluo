@@ -4,24 +4,23 @@
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
-#include <linux/miscdevice.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/regulator/consumer.h>
 #include <linux/unaligned.h>
 
-struct cam_reg { u16 reg; u32 val; };
+#include "redmi-camera.h"
+#define REDMI_SENSOR_TABLES
 #include "tables.h"
 
 struct sensors {
-	struct miscdevice misc;
-	struct i2c_client *client[2], *af;
+	struct i2c_client *client[2], *af, *eeprom[2];
+	struct redmi_isp_calibration cal[2];
 	struct gpio_desc *rst[2], *avdd[2], *dvdd;
 	struct regulator *vio, *vcore, *vaf;
 	struct clk *mclk[2];
-	struct mutex lock;
-	bool opened, lens, powered, streaming;
+	bool lens, powered, streaming;
 	int slot;
 };
 
@@ -43,6 +42,78 @@ static int send(struct i2c_client *c, u16 reg, u16 val, int len)
 	int ret = i2c_master_send(c, data, len);
 
 	return ret == len ? 0 : ret < 0 ? ret : -EIO;
+}
+
+/* L83 calibration blocks contain a validity byte, payload and (sum % 255)
+ * + 1. A combined transfer writes only the EEPROM's two-byte read offset.
+ * Do not expose the module serial number or any unrelated EEPROM region.
+ */
+static int read_block(struct i2c_client *c, u16 off, u8 *data, unsigned int len)
+{
+	unsigned int i, sum = 0;
+	int ret;
+
+	for (i = 0; i < len; i += 32) {
+		u8 addr[] = { (off + i) >> 8, off + i };
+		struct i2c_msg msg[] = {
+			{ .addr = c->addr, .len = 2, .buf = addr },
+			{ .addr = c->addr, .flags = I2C_M_RD,
+			  .len = min(32U, len - i), .buf = data + i },
+		};
+
+		ret = i2c_transfer(c->adapter, msg, ARRAY_SIZE(msg));
+		if (ret != ARRAY_SIZE(msg))
+			return ret < 0 ? ret : -EIO;
+	}
+	for (i = 1; i < len - 1; i++)
+		sum += data[i];
+	return data[0] == 1 && data[len - 1] == sum % 255 + 1 ? 0 : -EBADMSG;
+}
+
+void redmi_calibrate(struct sensors *s, struct redmi_isp_calibration *cal)
+{
+	struct i2c_client *c = s->eeprom[s->slot];
+	struct redmi_isp_calibration *cached = &s->cal[s->slot];
+	u8 *data;
+	unsigned int i;
+
+	if (cached->valid == (REDMI_CAL_AWB | REDMI_CAL_LSC))
+		goto done;
+	data = kmalloc(1874, GFP_KERNEL);
+	if (!data)
+		goto done;
+	if (!read_block(c, 0x750, data, 21)) {
+		for (i = 0; i < 4; i++) {
+			cached->unit[i] = get_unaligned_be16(data + 4 + i * 2);
+			cached->golden[i] = get_unaligned_be16(data + 12 + i * 2);
+			if (!cached->unit[i] || !cached->golden[i])
+				break;
+		}
+		if (i == 4)
+			cached->valid |= REDMI_CAL_AWB;
+	}
+	/* MTK slim table starts four bytes into the 1872-byte payload. */
+	if (!read_block(c, 0x787, data, 1874) &&
+	    get_unaligned_le16(data + 13) == REDMI_LSC_GRID &&
+	    get_unaligned_le16(data + 15) == REDMI_LSC_GRID &&
+	    get_unaligned_le16(data + 17) == REDMI_WIDTH &&
+	    get_unaligned_le16(data + 19) == REDMI_HEIGHT) {
+		for (i = 0; i < ARRAY_SIZE(cached->gain); i++) {
+			u16 gain = get_unaligned_le16(data + 73 + i * 2);
+
+			if (gain < 4096 || gain > 32768)
+				break;
+			cached->gain[i] = gain;
+		}
+		if (i == ARRAY_SIZE(cached->gain))
+			cached->valid |= REDMI_CAL_LSC;
+	}
+	kfree(data);
+	dev_info(&c->dev, "slot %u calibration: AWB %s, LSC %s\n", s->slot,
+		 cached->valid & REDMI_CAL_AWB ? "valid" : "unavailable",
+		 cached->valid & REDMI_CAL_LSC ? "valid" : "unavailable");
+done:
+	*cal = *cached;
 }
 
 static int motor(struct sensors *s, unsigned long pos)
@@ -69,19 +140,19 @@ static int motor(struct sensors *s, unsigned long pos)
 	return send(s->af, pos << 4, 0, 2);
 }
 
-static int stream(struct sensors *s, bool on)
+int redmi_sensor_stream(struct sensors *s, bool on)
 {
 	struct i2c_client *c = s->client[s->slot];
 	int ret = s->slot ? send(c, 0xa00, on << 8, 4) : send(c, 0x100, on, 3);
 
 	if (s->slot)
-		msleep(10);
+		usleep_range(10000, 11000);
 	if (!ret)
 		s->streaming = on;
 	return ret;
 }
 
-static void off(struct sensors *s)
+void redmi_sensor_off(struct sensors *s)
 {
 	static const int park[] = { 200, 150, 100, 75, 50, 25 };
 	int i, n = s->slot;
@@ -89,7 +160,7 @@ static void off(struct sensors *s)
 	if (!s->powered)
 		return;
 	if (s->streaming)
-		stream(s, false);
+		redmi_sensor_stream(s, false);
 	if (s->lens) {
 		for (i = 0; i < ARRAY_SIZE(park); i++) {
 			motor(s, park[i]);
@@ -150,10 +221,10 @@ static int power(struct sensors *s, int n)
 		hi = read8(c, n ? 0xf17 : 0x3f0);
 		lo = read8(c, n ? 0xf16 : 0x3f1);
 		if (hi >= 0 && lo >= 0 && ((hi << 8) | lo) == (n ? 0x846 : 0x8a3))
-			return (hi << 8) | lo;
+			return 0;
 	}
 	dev_err(&c->dev, "slot %d failed ID check: %d %d\n", n, hi, lo);
-	off(s);
+	redmi_sensor_off(s);
 	return -ENODEV;
 rails:
 	gpiod_set_value_cansleep(s->avdd[n], 0);
@@ -163,108 +234,117 @@ rails:
 	return ret;
 }
 
-static int command(struct sensors *s, unsigned int cmd, unsigned long arg)
+int redmi_sensor_check(struct sensors *s)
 {
-	int n = s->slot, i, ret;
-	struct i2c_client *c = s->client[n];
-	const struct cam_reg *table = n ? hi846 : gc08a3;
+	int val = read8(s->client[s->slot], s->slot ? 0xe : 0x101);
 
-	if (cmd == 1)
-		return arg > 1 || s->powered ? -EINVAL : power(s, arg);
-	if (!s->powered)
-		return -EPIPE;
-	switch (cmd) {
-	case 2:
-		if (s->streaming)
-			return -EBUSY;
-		for (i = 0; i < (n ? ARRAY_SIZE(hi846) : ARRAY_SIZE(gc08a3)); i++) {
-			ret = send(c, table[i].reg, table[i].val, n ? 4 : 3);
-			if (ret)
-				return ret;
-		}
-		return send(c, n ? 0xe : 0x101, n ? 3 : 1, 3);
-	case 3:
-		return stream(s, !!arg);
-	case 4:
-		arg = clamp_t(unsigned long, arg, 64, 1024);
-		return n ? send(c, 0x77, arg / 4 - 16, 4) : send(c, 0x204, arg << 4, 4);
-	case 5:
-		if (arg > 65518 || arg < (n ? 6 : 2))
-			return -ERANGE;
-		if (n) {
-			ret = send(c, 6, max(2526UL, arg + 6), 4);
-			if (!ret)
-				ret = send(c, 0x73, 0, 3);
-		} else {
-			ret = send(c, 0x340, max(2548UL, arg + 16) & ~1UL, 4);
-		}
-		return ret ?: send(c, n ? 0x74 : 0x202, arg, 4);
-	case 6:
-		return motor(s, arg);
-	case 7:
-		return read8(c, n ? 0xe : 0x101);
-	default:
-		return -ENOTTY;
+	if (val < 0)
+		return val;
+	return val == (s->slot ? 3 : 1) ? 0 : -EIO;
+}
+
+int redmi_sensor_prepare(struct sensors *s, unsigned int slot)
+{
+	const struct cam_reg *regs = slot ? hi846 : gc08a3;
+	unsigned int count = slot ? ARRAY_SIZE(hi846) : ARRAY_SIZE(gc08a3);
+	struct i2c_client *c = s->client[slot];
+	int ret, i;
+
+	ret = power(s, slot);
+	if (ret)
+		return ret;
+	for (i = 0; i < count; i++) {
+		ret = send(c, regs[i].reg, regs[i].val, slot ? 4 : 3);
+		if (ret)
+			goto fail;
 	}
+	/* GC08A3 horizontal flip and HI846 XY flip fix the Bayer phases. */
+	ret = send(c, slot ? 0xe : 0x101, slot ? 3 : 1, 3);
+	if (!ret)
+		ret = redmi_sensor_stream(s, false);
+	if (!ret)
+		return 0;
+fail:
+	redmi_sensor_off(s);
+	return ret;
 }
 
-static long control(struct file *f, unsigned int cmd, unsigned long arg)
+static int set_exposure(struct sensors *s, u32 lines)
 {
-	struct sensors *s = f->private_data;
+	struct i2c_client *c = s->client[s->slot];
+	int ret;
 
-	guard(mutex)(&s->lock);
-	if ((cmd & ~0xffU) != 0x5900)
-		return -ENOTTY;
-	return command(s, cmd & 0xff, arg);
+	if (s->slot) {
+		ret = send(c, 6, max(2526U, lines + 6), 4);
+		if (!ret)
+			ret = send(c, 0x73, 0, 3);
+	} else {
+		ret = send(c, 0x340, max(2548U, lines + 16) & ~1U, 4);
+	}
+	return ret ?: send(c, s->slot ? 0x74 : 0x202, lines, 4);
 }
 
-static int acquire(struct inode *ino, struct file *f)
+int redmi_sensor_adjust(struct sensors *s, const struct redmi_isp_settings *old,
+			const struct redmi_isp_settings *p)
 {
-	struct sensors *s = container_of(f->private_data, struct sensors, misc);
+	struct i2c_client *c = s->client[s->slot];
+	int ret;
 
-	guard(mutex)(&s->lock);
-	if (s->opened)
-		return -EBUSY;
-	f->private_data = s;
-	s->opened = true;
+	if (!s->slot && (!old || old->focus != p->focus)) {
+		ret = motor(s, p->focus);
+		if (ret)
+			return ret;
+	}
+	if (!old || old->analogue != p->analogue) {
+		ret = s->slot ? send(c, 0x77, p->analogue / 4 - 16, 4) :
+				send(c, 0x204, p->analogue << 4, 4);
+		if (ret)
+			return ret;
+	}
+	if (!old || old->exposure != p->exposure)
+		return set_exposure(s, p->exposure);
 	return 0;
 }
 
-static int release(struct inode *ino, struct file *f)
+struct device *redmi_sensor_dev(struct sensors *s, enum redmi_block type)
 {
-	struct sensors *s = f->private_data;
-
-	guard(mutex)(&s->lock);
-	off(s);
-	s->opened = false;
-	return 0;
+	return type == LENS ? &s->af->dev : &s->client[type]->dev;
 }
 
-static const struct file_operations ops = {
-	.owner = THIS_MODULE, .open = acquire, .release = release, .unlocked_ioctl = control,
-};
-
-static int sensors_probe(struct platform_device *pdev)
+int redmi_sensor_probe(struct redmi_camera *cam)
 {
-	struct device *dev = &pdev->dev;
+	struct device *dev = cam->dev;
 	struct sensors *s = devm_kzalloc(dev, sizeof(*s), GFP_KERNEL);
 	int i;
 
 	if (!s)
 		return -ENOMEM;
-	mutex_init(&s->lock);
-#define GET(field, expr) do { s->field = (expr); if (IS_ERR(s->field)) return PTR_ERR(s->field); } while (0)
-	GET(vio, devm_regulator_get(dev, "vio"));
-	GET(vcore, devm_regulator_get(dev, "vcore"));
-	GET(vaf, devm_regulator_get(dev, "vaf"));
-	GET(dvdd, devm_gpiod_get(dev, "dvdd", GPIOD_OUT_LOW));
+	cam->sensors = s;
+	s->vio = devm_regulator_get(dev, "vio");
+	if (IS_ERR(s->vio))
+		return PTR_ERR(s->vio);
+	s->vcore = devm_regulator_get(dev, "vcore");
+	if (IS_ERR(s->vcore))
+		return PTR_ERR(s->vcore);
+	s->vaf = devm_regulator_get(dev, "vaf");
+	if (IS_ERR(s->vaf))
+		return PTR_ERR(s->vaf);
+	s->dvdd = devm_gpiod_get(dev, "dvdd", GPIOD_OUT_LOW);
+	if (IS_ERR(s->dvdd))
+		return PTR_ERR(s->dvdd);
 	for (i = 0; i < 2; i++) {
 		struct device_node *node;
 		struct i2c_adapter *adap;
 
-		GET(rst[i], devm_gpiod_get_index(dev, "reset", i, GPIOD_OUT_HIGH));
-		GET(avdd[i], devm_gpiod_get_index(dev, "avdd", i, GPIOD_OUT_LOW));
-		GET(mclk[i], devm_clk_get(dev, i ? "front" : "rear"));
+		s->rst[i] = devm_gpiod_get_index(dev, "reset", i, GPIOD_OUT_HIGH);
+		if (IS_ERR(s->rst[i]))
+			return PTR_ERR(s->rst[i]);
+		s->avdd[i] = devm_gpiod_get_index(dev, "avdd", i, GPIOD_OUT_LOW);
+		if (IS_ERR(s->avdd[i]))
+			return PTR_ERR(s->avdd[i]);
+		s->mclk[i] = devm_clk_get(dev, i ? "front" : "rear");
+		if (IS_ERR(s->mclk[i]))
+			return PTR_ERR(s->mclk[i]);
 		if (clk_get_rate(s->mclk[i]) != 24000000)
 			return -EINVAL;
 		node = of_parse_phandle(dev->of_node, "i2c-buses", i);
@@ -275,35 +355,12 @@ static int sensors_probe(struct platform_device *pdev)
 		if (!adap)
 			return -EPROBE_DEFER;
 		s->client[i] = devm_i2c_new_dummy_device(dev, adap, i ? 0x20 : 0x10);
+		s->eeprom[i] = devm_i2c_new_dummy_device(dev, adap, 0x51);
 		if (!i)
 			s->af = devm_i2c_new_dummy_device(dev, adap, 0xc);
 		i2c_put_adapter(adap);
-		if (IS_ERR(s->client[i]) || IS_ERR(s->af))
+		if (IS_ERR(s->client[i]) || IS_ERR(s->af) || IS_ERR(s->eeprom[i]))
 			return -ENODEV;
 	}
-#undef GET
-	s->misc = (struct miscdevice){ .minor = MISC_DYNAMIC_MINOR, .name = "yun-sensors",
-					.fops = &ops, .mode = 0600, .parent = dev };
-	platform_set_drvdata(pdev, s);
-	return misc_register(&s->misc);
+	return 0;
 }
-
-static void sensors_remove(struct platform_device *pdev)
-{
-	struct sensors *s = platform_get_drvdata(pdev);
-
-	misc_deregister(&s->misc);
-	off(s);
-}
-
-static const struct of_device_id ids[] = {
-	{ .compatible = "xiaomi,yunluo-camera-sensors" }, {}
-};
-MODULE_DEVICE_TABLE(of, ids);
-static struct platform_driver sensors_driver = {
-	.driver = { .name = "yun-sensors", .of_match_table = ids, .suppress_bind_attrs = true },
-	.probe = sensors_probe, .remove = sensors_remove,
-};
-module_platform_driver(sensors_driver);
-MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("Redmi Pad GC08A3 and HI846 camera sensor control");

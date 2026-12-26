@@ -17,6 +17,8 @@ UBUNTU = HERE / "ubuntu"
 # Earlier managed trees lack backups for newly added driver hooks. Import
 # them only if they match the pinned upstream source.
 PLATFORM_HOOKS = {
+    "drivers/media/platform/mediatek/Kconfig": "cb182c3514e52f4d8c3d3bdef9144654762d851fe1b37123b7e3aa6798f2136b",
+    "drivers/media/platform/mediatek/Makefile": "518a7344a9f68a3ac0382af9ece4e3fd637f6091802aa6bc39d3ce0fac98d2dd",
     "include/net/bluetooth/hci.h": "556b6549f5662b74961699b890eb7066e6e9c8512d073b7a52ef5e7af8b58a9d",
     "net/bluetooth/hci_event.c": "a1a4f98e5301ce1f92af80a97e7854a8c6668c307348dea93d9d610bb6e409d1",
     "drivers/cpuidle/cpuidle-psci.c": "935e5c27320763886ae7c4c052a581e6f6fe2f651104dea139e8322c8833cc7a",
@@ -120,11 +122,28 @@ def prepare(ubuntu, installed=False):
         if ubuntu:
             patches.extend([UBUNTU / "platform.patch", UBUNTU / "gpu-time.patch",
                             HERE / "wifi/hci.patch"])
+        if installed:
+            patches.append(HERE / "camera/media.patch")
         for patch in patches:
             subprocess.run(["patch", "-s", "--batch", "--fuzz=0", "-p1", "-d", staging,
                             "-i", patch], check=True)
         for name in HOOKS:
             update(Path(staging) / name, KERNEL / name)
+        if installed:
+            camera = HERE / "camera"
+            target = KERNEL / "drivers/media/platform/mediatek/yunluo"
+            target.mkdir(exist_ok=True)
+            for name in ("Kconfig", "Makefile", "yun-camera.c", "yun-sensors.c",
+                         "yun-video.c", "yun-isp.c", "redmi-camera.h", "redmi-isp.h"):
+                update(camera / name, target / name)
+            out = ROOT / "build/mainline/ubuntu/camera/iqfiles"
+            for name, args in (("tables", []), ("preview", [out])):
+                generator = "profiles" if name == "preview" else "tables"
+                header = Path(staging) / (name + ".h")
+                with header.open("w") as f:
+                    subprocess.run(["python3", camera / (generator + ".py"), *args],
+                                   stdout=f, check=True)
+                update(header, target / header.name)
     for name in ("yunluo-fdt.c", "yunluo-fdt.h"):
         update(HERE / name, KERNEL / "arch/arm64/kernel" / name)
     update((HERE / "install" if installed else UBUNTU if ubuntu else HERE) / "yunluo.dts", KERNEL / "arch/arm64/kernel/yunluo.dts")

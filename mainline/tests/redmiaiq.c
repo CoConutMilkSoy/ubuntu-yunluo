@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/* Exercise the same ARM64 algorithms linked into the tablet daemon. */
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../camera/redmiaiq/aiq.h"
+
+static void invalid(struct iq_profile *iq, const char *section, const char *key, json_t *value)
+{
+	json_auto_t *doc = json_deep_copy(iq->doc);
+	json_t *parent = section ? json_object_get(doc, section) : doc;
+	char error[IQ_ERR] = {};
+
+	assert(json_object_set_new(parent, key, value) == 0);
+	assert(!iq_parse(doc, iq->slot, error) && error[0]);
+}
+
+static void selftest(struct iq_profile *iq)
+{
+	struct aiq a;
+	struct redmi_isp_stats st = {
+		.settings = {
+			.version = REDMI_ISP_ABI, .stream = 1, .slot = iq->slot,
+			.analogue = 64, .digital = 1024, .exposure = 740, .black = 16,
+			.red = 780, .green = 512, .blue = 880, .focus = iq->slot ? 0 : 214,
+		},
+		.samples = 100, .valid = 100, .green_sum = 5000, .green_valid_sum = 5000,
+		.red_sum = 2200, .blue_sum = 2100, .fine = 5000, .coarse = 10000,
+	};
+
+	invalid(iq, NULL, "sensor", json_string(sensor_names[!iq->slot]));
+	invalid(iq, NULL, "version", json_true());
+	invalid(iq, NULL, "black", json_integer(64));
+	invalid(iq, NULL, "registers", json_array());
+	invalid(iq, "ae", "program", json_pack("[[iii],[iii]]", 5000, 1024, 1024, 1000, 1024, 1024));
+	invalid(iq, "awb", "cct", json_pack("[ii]", 3100, 3100));
+	invalid(iq, "ccm", "weights", json_pack("[iii]", 0, 0, 0));
+	invalid(iq, "hlr", "grid", json_array());
+	invalid(iq, "ynr", "YNR_SL2_SP0", json_integer(64));
+	invalid(iq, "dm", "DM_BYP", json_integer(1));
+	invalid(iq, "af", "positions", json_pack("[i]", 1000));
+	invalid(iq, NULL, "gamma", json_array());
+	invalid(iq, NULL, "iso", json_pack("[iiiiiiii]", 100, 200, 400, 800, 800, 900, 1000, 1100));
+	json_auto_t *lut = json_deep_copy(json_object_get(iq->doc, "ynr_lut"));
+	assert(!json_array_set_new(json_array_get(lut, 0), 127, json_integer(0x8000)));
+	invalid(iq, NULL, "ynr_lut", json_incref(lut));
+
+	aiq_prepare(&a, iq, &st);
+	assert(!a.params.settings.lsc);
+	st.calibration.valid = REDMI_CAL_LSC;
+	for (unsigned i = 0; i < ARRAY_LEN(st.calibration.gain); i++)
+		st.calibration.gain[i] = 8192;
+	aiq_prepare(&a, iq, &st);
+	assert(a.params.settings.lsc == 32);
+	for (unsigned i = 0; i < REDMI_LSC_WORDS; i++)
+		assert(a.params.shading[i] == (i % 12 == 11 ? 4096 : 0));
+	st.calibration.gain[7] = 0;
+	aiq_prepare(&a, iq, &st);
+	assert(!a.params.settings.lsc);
+
+	const struct redmi_isp_params *p = aiq_process(&a, &st);
+	assert(p && p->settings.exposure == 740 && p->settings.blue == 880 &&
+	       p->settings.red == 780 && a.iso == 100);
+	st.settings.stream++;
+	assert(!aiq_process(&a, &st));
+	st.settings.stream--;
+	st.flags = REDMI_AE_AUTO | REDMI_AWB_AUTO | REDMI_AF_AUTO;
+	unsigned start = a.index;
+	for (st.frame = 1; st.frame <= 180; st.frame++) {
+		unsigned before = a.index;
+		p = aiq_process(&a, &st);
+		assert(p && p->settings.sequence == st.frame && p->settings.slot == iq->slot);
+		assert(abs((int)a.index - (int)before) <= 1);
+		assert(p->settings.red >= 256 && p->settings.blue <= 2048);
+		assert(!(p->settings.hlr & ~0x71f1f));
+		st.settings = p->settings;
+		if (!iq->slot)
+			st.fine = 10000 - 20 * abs((int)st.settings.focus - (int)iq->focus[8]);
+	}
+	assert(a.index > start);
+	if (iq->slot)
+		assert(st.settings.focus == 0);
+	else
+		assert(a.af.locked && st.settings.focus == iq->focus[8]);
+	st.green_sum = 40500;
+	st.valid = 0;
+	for (; st.frame < 400; st.frame++) {
+		p = aiq_process(&a, &st);
+		assert(p);
+		st.settings = p->settings;
+	}
+	assert(a.index < start);
+	printf("%s: IQ validation, 3A, manual controls and calibration OK\n", sensor_names[iq->slot]);
+}
+
+static void write_words(const void *data, size_t size)
+{
+	assert(fwrite(data, 1, size, stdout) == size);
+}
+
+static void replay(struct iq_profile *iq)
+{
+	int32_t entry[5];
+	struct aiq a = { .profile = iq, .params = iq->base };
+
+	while (fread(entry, sizeof(entry), 1, stdin) == 1) {
+		struct redmi_isp_params *p = &a.params;
+
+		p->settings.red = entry[0];
+		p->settings.blue = entry[1];
+		a.lv = entry[2];
+		a.cct = entry[3];
+		aiq_color(&a);
+		iq_interpolate(iq, entry[4], p);
+		write_words(p->ccm, sizeof(p->ccm));
+		write_words(&p->settings.hlr, sizeof(p->settings.hlr));
+		write_words(p->settings.black_delta, sizeof(p->settings.black_delta));
+		write_words(p->obc, sizeof(p->obc));
+		write_words(p->dm, sizeof(p->dm));
+		write_words(p->ynr, sizeof(p->ynr));
+		write_words(p->bpc, sizeof(p->bpc));
+		write_words(p->cnr, sizeof(p->cnr));
+		write_words(p->abf, sizeof(p->abf));
+		write_words(p->ccr, sizeof(p->ccr));
+		write_words(p->ee, sizeof(p->ee));
+		write_words(p->ynr_lut, sizeof(p->ynr_lut));
+	}
+	assert(feof(stdin));
+}
+
+int main(int argc, char **argv)
+{
+	if (argc == 2 && !strcmp(argv[1], "--lsc")) {
+		uint16_t grid[900], out[REDMI_LSC_WORDS];
+		unsigned flip;
+
+		while (fread(&flip, sizeof(flip), 1, stdin) == 1) {
+			assert(fread(grid, sizeof(grid), 1, stdin) == 1);
+			assert(lsc_convert(out, grid, flip));
+			write_words(out, sizeof(out));
+		}
+		return ferror(stdin) != 0;
+	}
+	if (argc != 3 && argc != 4)
+		return 2;
+	int slot = sensor_id(argv[1]);
+	char error[IQ_ERR];
+	struct iq_profile *iq = iq_load(argv[2], slot, error);
+	if (!iq) {
+		fprintf(stderr, "%s\n", error);
+		return 1;
+	}
+	if (argc == 4 && !strcmp(argv[3], "--replay"))
+		replay(iq);
+	else
+		selftest(iq);
+	iq_free(iq);
+	return 0;
+}

@@ -12,7 +12,8 @@
 | `mainline/initramfs/`、`mainline/pack.py`、`mainline/tests/` | 内存启动环境、Android boot v4 打包和测试 |
 | `mainline/ubuntu/` | Ubuntu 测试配置、MT6789 驱动和只读启动程序 |
 | `mainline/install/` | 持久启动、版本化模块包、systemd 服务和安装脚本 |
-| `mainline/camera/`、`packaging/camera/` | 前后摄像头驱动、ISP6s 硬件任务和调校表 |
+| `mainline/camera/`、`packaging/camera/` | V4L2 摄像头驱动、ISP6s 硬件任务与原厂调校表 |
+| [`mainline/camera/redmiaiq/`](docs/19-redmiaiq.md) | C 语言 3A 服务、本地 IQ 配置、原厂算法对照测试 |
 | `mainline/ubuntu/yunluo-display.c` | L83 面板、MT6789 硬件翻页与 DMA-BUF 扫描输出 |
 | `mainline/motion/` | Bosch BMA4xy 加速度计 SPI 和 IIO 驱动 |
 | `mainline/audio/` | 内置扬声器和麦克风的驱动补丁与构建脚本 |
@@ -41,14 +42,14 @@ sudo apt install build-essential python3 bc bison flex libssl-dev libelf-dev \
 使用 `./build.sh ubuntu` 构建只读启动现有系统的测试镜像。完整虚拟机测试另需以下步骤。
 
 ```bash
-sudo apt install git git-lfs kmod qemu-utils python3-pil e2fsprogs fdisk zstd
+sudo apt install git git-lfs kmod qemu-utils qemu-user python3-pil e2fsprogs fdisk zstd
 git lfs pull --include='runtime/base/ubuntu-26.04-gnome50-arm64.tar.zst'
 ./build.sh ubuntu-test
 ```
 
 执行 `./build.sh ubuntu-dev` 生成并验证 `yunluo-ubuntu-dev.img`。首次构建通过 Git 按 `packaging/connectivity.lock` 拉取 WMT 和 Gen4m 源码。开发版和持久版均携带通用无线固件，启动时通过平板上的 `debugfs`（`e2fsprogs`）只读提取本机 `nvdata` 分区中的校准记录和 MAC 地址。
 
-执行 `./build.sh ubuntu-install` 生成持久版。需要前述 Ubuntu 测试依赖和桌面归档。请将 [5.10 源码](https://github.com/damnms/kernel_xiaomi-yunluo/tree/d92da041e3ad824c273877abeeeb07c145c37d02) 解压到 `kernel/vic/`，供摄像头、音频和电量计驱动构建使用。
+执行 `./build.sh ubuntu-install` 生成持久版。需要前述 Ubuntu 测试依赖和桌面归档。请将 [5.10 源码](https://github.com/damnms/kernel_xiaomi-yunluo/tree/d92da041e3ad824c273877abeeeb07c145c37d02) 解压到 `kernel/vic/`，供摄像头、音频和电量计驱动构建使用。首次构建会下载并校验 ARM64 开发包，使用 `qemu-aarch64` 测试 redmiaiq。
 
 ## 烧录说明
 
@@ -81,6 +82,8 @@ git lfs pull --include='runtime/base/ubuntu-26.04-gnome50-arm64.tar.zst'
 - [x] 内置扬声器和双麦克风录音
 - [x] 实体音量加减键和 GNOME 音量调节
 - [x] 前后摄像头硬件 ISP 和 GNOME 相机切换
+- [x] V4L2 Media Controller、ISP 直接写入采集队列、redmiaiq 热调与模组 EEPROM 校准
+- [ ] ISP6s 多帧、HDR 和原厂动态场景处理的完整验证
 
 ## 开源说明
 

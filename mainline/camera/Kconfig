@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config VIDEO_YUNLUO
+	tristate "Xiaomi Redmi Pad ISP6s cameras"
+	depends on V4L_PLATFORM_DRIVERS && VIDEO_DEV && ARCH_MEDIATEK
+	depends on OF && I2C && MTK_IOMMU && REGULATOR && GPIOLIB
+	select MEDIA_CONTROLLER
+	select VIDEO_V4L2_SUBDEV_API
+	select VIDEOBUF2_DMA_CONTIG
+	select VIDEOBUF2_V4L2
+	select VIDEOBUF2_VMALLOC
+	help
+	  Capture YUYV from the L83 GC08A3 and HI846 over SENINF,
+	  CAMSV4 and ISP6s DIP. The module is called mt6789-isp6s.

@@ -13,7 +13,7 @@ ROOT = HERE.parents[1]
 UBUNTU = HERE.parent / "ubuntu"
 OUT = ROOT / "build/mainline/ubuntu"
 OBJ = OUT / "linux"
-RELEASE = "7.4.0-yunluo-mainline-34"
+RELEASE = "7.4.0-yunluo-mainline-35"
 
 
 def sha(p):
@@ -44,7 +44,7 @@ def package(dest, build_id):
         lib.mkdir(parents=True)
         (root / "lib").symlink_to("usr/lib")
         modules = lib / "modules" / RELEASE
-        base = lib / "yunluo-mainline-34"
+        base = lib / "yunluo-mainline-35"
         base.mkdir()
         assert (OBJ / "include/config/kernel.release").read_text().strip() == RELEASE
         order = (OBJ / "modules.order").read_text().splitlines()
@@ -65,11 +65,9 @@ def package(dest, build_id):
             install_file(OUT.parent / "power" / name, modules / "extra" / name)
         install_file(OUT / "motion/yunluo-bma4xy.ko", modules / "extra/yunluo-bma4xy.ko")
         camera = OUT / "camera"
-        for name in ("yun-sensors.ko", "yun-isp.ko", "yun_camera.ko"):
-            install_file(camera / name, modules / "extra" / name)
-        install_file(camera / "worker.py", base / "camera/worker.py")
-        for name in ("job0.bin", "job1.bin", "p2.json", "tuning.json"):
-            install_file(ROOT / "packaging/camera" / name, base / "camera" / name)
+        install_file(camera / "redmiaiq", base / "camera/redmiaiq", 0o755)
+        for name in ("gc08a3.json", "hi846.json", "fields.json"):
+            install_file(camera / "iqfiles" / name, base / "camera/iqfiles" / name)
         audio = OUT.parent / "audio/staging"
         subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=audio, check=True)
         for ko in audio.glob("*.ko"):
@@ -80,7 +78,7 @@ def package(dest, build_id):
         install_file(fw, lib / "firmware" / RELEASE / "sipa.bin")
         subprocess.run(["depmod", "-b", root, "-F", OBJ / "System.map", "-e", RELEASE],
                        check=True)
-        for name in ("yun-sensors", "yun-isp", "yun_camera", "mtk_iommu", "mtk-smi",
+        for name in ("mt6789-isp6s", "videobuf2-dma-contig", "mtk_iommu", "mtk-smi",
                      "yunluo-bma4xy", "mt6779-keypad", "mtk-pmic-keys", "panfrost", "mtk-pmic-wrap", "yun_guard", "wlan_drv_gen4m_6789",
                      "mt6631-stp", "mediatek", "novatek-nt36523", "mt6358_battery",
                      "yunluo-usb-power", "yunluo-typec", "mt6359-auxadc", "rtc-mt6397",
@@ -97,7 +95,7 @@ def package(dest, build_id):
         install_file(HERE / "charge-cycles.py", base / "charge-cycles.py")
         install_file(HERE / "session-display.py", base / "session-display.py")
         install_file(UBUNTU / "lid-backlight.py", base / "lid-backlight.py")
-        install_file(HERE / "generator", lib / "systemd/system-generators/yunluo-mainline-34", 0o755)
+        install_file(HERE / "generator", lib / "systemd/system-generators/yunluo-mainline-35", 0o755)
         install_file(HERE / "shell.conf",
                      lib / "systemd/user/org.gnome.Shell@.service.d/101-yunluo-redraw.conf")
         for unit in (HERE / "units").glob("*.service"):
@@ -113,7 +111,7 @@ def package(dest, build_id):
                    "wlan_drv_gen4m_6789 mt6631_stp mt6358_battery yunluo-usb-power "
                    "mt6359-auxadc rtc-mt6397 mt635x-efuse snd-soc-mt6366 "
                    "snd-soc-mt6789-afe snd-soc-sipa mt6789-mt6366 mtk-sp-spk-amp "
-                   "mtk-afe-external").split()
+                   "mtk-afe-external mt6789-isp6s").split()
         (base / "ordered.conf").write_text("".join(f"blacklist {n}\n" for n in ordered))
         (base / "build-id").write_text(build_id)
         install_file(OBJ / ".config", root / "boot" / ("config-" + RELEASE))

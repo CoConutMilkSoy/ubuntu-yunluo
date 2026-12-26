@@ -1,25 +1,27 @@
 [Unit]
-Description=Redmi Pad CAMSV4 and ISP6s dual camera
+Description=Redmi Pad ISP6s V4L2 3A controller (redmiaiq)
 Wants=yunluo-mainline-platform.service
 After=yunluo-mainline-platform.service
 ConditionPathExists=/sys/firmware/devicetree/base/soc/camera@1a094000
 
 [Service]
-WorkingDirectory=/usr/lib/yunluo-mainline-34/camera
-ExecStartPre=/usr/sbin/modprobe yun-sensors
-ExecStartPre=/usr/sbin/modprobe yun-isp
-ExecStartPre=/usr/bin/udevadm wait --timeout=15 /dev/yun-camsv /dev/yun-dip /dev/yun-sensors
-ExecStartPre=/usr/bin/test -c /dev/yun-sensors
-ExecStartPre=/usr/bin/test -c /dev/yun-camsv
-ExecStartPre=/usr/bin/test -c /dev/yun-dip
-ExecStartPre=/usr/sbin/modprobe yun_camera
-ExecStart=/usr/bin/python3 -I -B -u worker.py
+WorkingDirectory=/usr/lib/yunluo-mainline-35/camera
+DynamicUser=yes
+User=redmiaiq
+Group=video
+StateDirectory=redmiaiq
+StateDirectoryMode=0750
+RuntimeDirectory=redmiaiq
+RuntimeDirectoryMode=0750
+ExecStartPre=+/usr/sbin/modprobe mt6789-isp6s
+ExecStart=/usr/lib/yunluo-mainline-35/camera/redmiaiq
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
-RestartSec=3
-TimeoutStopSec=10
-SendSIGKILL=no
+RestartSec=2
 UMask=0077
 LimitCORE=0
 ProtectHome=true
 PrivateTmp=true
+ProtectSystem=strict
 NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX

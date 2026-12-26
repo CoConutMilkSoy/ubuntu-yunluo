@@ -32,12 +32,15 @@ def emit(name, text, tables, bits):
 
 
 print("// SPDX-License-Identifier: GPL-2.0-only")
+print("#ifdef REDMI_SENSOR_TABLES")
 emit("gc08a3", source(sensors / "gc08a3_mipi_raw/gc08a3mipi_Sensor.c",
      "e4a49e0acabefa72547b600acec203a2e68ebc71adefc980ec637cc18164623b"),
      ["gc08a3_init_addr_data", "gc08a3_1632x1224_addr_data"], 8)
 emit("hi846", source(sensors / "hi846_mipi_raw/hi846mipiraw_Sensor.c",
      "c88f5a2a7e0ab61f30f5346480787d46ce628f8617cf21832896c92cce9d5198"),
      ["hi846_init_setting", "hi846_preview_setting"], 16)
+print("#else")
 emit("dip_init", source(vendor / "cameraisp/dip/isp_6s/camera_dip.c",
      "ddbf639f184efb9ec435e877e62093affab70a5ee236900c8036abe17248f00d"),
      ["DIP_INIT_ARY"], 32)
+print("#endif")

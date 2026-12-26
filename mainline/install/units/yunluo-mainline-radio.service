@@ -9,5 +9,5 @@ Type=oneshot
 RemainAfterExit=yes
 RuntimeDirectory=yun-radio
 RuntimeDirectoryMode=0700
-ExecStart=/usr/lib/yunluo-mainline-34/radio
+ExecStart=/usr/lib/yunluo-mainline-35/radio
 TimeoutStartSec=90
