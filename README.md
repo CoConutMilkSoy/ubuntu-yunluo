@@ -19,7 +19,7 @@
 | `mainline/power/` | 5.10 电量计移植、充电状态、USB-C 检测和 OTG 供电 |
 | `mainline/tools/gpu_monitor.sh` | Panfrost 占用率、频率和温度监测 |
 | `build/mainline/ubuntu/installed/` | 持久版 boot 镜像、系统驱动包和校验清单 |
-| `mainline/wifi/` | 联发科 BTIF、WMT、Gen4m 适配补丁、模块构建和无线监管数据库 |
+| `mainline/wifi/` | MT6789 WMT、Gen4m Wi-Fi、MT6631 蓝牙 HCI 驱动及 NVDATA 校准读取 |
 | `build/mainline/ubuntu/development/` | 带 Panfrost、触摸、USB 网卡、Wi-Fi 和蓝牙的开发镜像 |
 | `build/mainline/images/` | 内核、板级设备树、测试镜像及校验清单 |
 | `build/mainline/ubuntu/images/` | Ubuntu 启动测试镜像及校验清单 |
@@ -46,7 +46,7 @@ git lfs pull --include='runtime/base/ubuntu-26.04-gnome50-arm64.tar.zst'
 ./build.sh ubuntu-test
 ```
 
-执行 `./build.sh ubuntu-dev` 生成并验证 `yunluo-ubuntu-dev.img`。首次构建还需 Git 按 `packaging/connectivity.lock` 拉取无线驱动源码。原厂无线固件由已安装的 Ubuntu 系统提供。
+执行 `./build.sh ubuntu-dev` 生成并验证 `yunluo-ubuntu-dev.img`。首次构建通过 Git 按 `packaging/connectivity.lock` 拉取 WMT 和 Gen4m 源码。开发版和持久版均携带通用无线固件，启动时通过平板上的 `debugfs`（`e2fsprogs`）只读提取本机 `nvdata` 分区中的校准记录和 MAC 地址。
 
 执行 `./build.sh ubuntu-install` 生成持久版。需要前述 Ubuntu 测试依赖和桌面归档。请将 [5.10 源码](https://github.com/damnms/kernel_xiaomi-yunluo/tree/d92da041e3ad824c273877abeeeb07c145c37d02) 解压到 `kernel/vic/`，供摄像头、音频和电量计驱动构建使用。
 
@@ -72,6 +72,7 @@ git lfs pull --include='runtime/base/ubuntu-26.04-gnome50-arm64.tar.zst'
 - [x] 通过 USB 网卡及内置 Wi-Fi 连接 SSH
 - [x] Mali-G57 MC2 Panfrost 渲染与 390–1003 MHz 共 38 档自动调频（已验证的 AVS 分档）
 - [x] 蓝牙扫描、蓝牙鼠标和 Wi-Fi 共存
+- [x] Wi-Fi 与蓝牙原生驱动、NVDATA 出厂校准和地址、蓝牙耳机 A2DP 回连
 - [x] MT6366 电池计量、电压、电流、温度和供电状态
 - [ ] 完整充电策略及保护阈值验证
 - [x] 磁吸盖锁屏、背光联动和开盖亮屏
