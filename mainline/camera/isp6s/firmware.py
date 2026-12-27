@@ -11,6 +11,7 @@ from unicorn import Uc, UC_ARCH_ARM64, UC_HOOK_CODE, UC_MODE_ARM
 from unicorn.arm64_const import UC_ARM64_REG_LR, UC_ARM64_REG_PC, UC_ARM64_REG_SP, UC_ARM64_REG_X0
 
 DIGESTS = {
+    "libcamera.custom.pd_buf_mgr": "cfade3baaf40d260590501a9046d27d8ce1011a4046f664c2ddd25474dbde916",
     "libaaa_ltmx": "b51a5c675cfdd4a2836212264645f4796a5c334d6b5bb086fc21091e04f3f86b",
     "lib3a.ae.core": "d39c1a68eb2de956a96658374299131c0868f7c66fa7aa70e1b6ad24c2720919",
     "libcam.hal3a.v3.ae": "5e546f746f519144cda2b121bbaad03d005c44d7e2e2be634c9465322fe5164f",
@@ -111,6 +112,42 @@ class Library:
                 cpu.mem_write(seg["p_vaddr"], seg.data())
         cpu.hook_add(UC_HOOK_CODE, hook or self.memory, begin=min(self.plt), end=max(self.plt))
         return cpu
+
+    def packed_rela(self):
+        """Iterate Android APS2 dynamic RELA entries (offset, type, symbol, addend)."""
+        data = iter(self.elf.get_section_by_name(".rela.dyn").data())
+
+        def sleb():
+            value = 0
+            for shift in range(0, 64, 7):
+                b = next(data)
+                value |= (b & 127) << shift
+                if b < 128:
+                    return value - (1 << (shift + 7)) if b & 64 else value
+            raise ValueError("invalid APS2 integer")
+
+        check(bytes(next(data) for _ in range(4)) == b"APS2", "expected Android packed RELA")
+        symbols = self.elf.get_section_by_name(".dynsym")
+        count, offset, addend = sleb(), sleb(), 0
+        while count:
+            n, flags = sleb(), sleb()
+            check(0 < n <= count and 0 <= flags < 16, "invalid APS2 group")
+            count -= n
+            if flags & 2:
+                step = sleb()
+            if flags & 1:
+                info = sleb()
+            if not flags & 8:
+                addend = 0
+            elif flags & 4:
+                addend += sleb()
+            for _ in range(n):
+                offset += step if flags & 2 else sleb()
+                if not flags & 1:
+                    info = sleb()
+                if flags & 8 and not flags & 4:
+                    addend += sleb()
+                yield offset, info & 0xffffffff, symbols.get_symbol(info >> 32).name, addend
 
     def memory(self, cpu, pc, size, data):
         sym = self.plt[pc]

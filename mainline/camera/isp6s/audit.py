@@ -11,6 +11,7 @@ import sys
 from fields import Interpolation
 from firmware import Library, check
 from managers import Managers
+from pdaf import probe_pdaf
 from photometry import Highlights, color_tables, metering
 from scenes import Sensor, MappingOracle
 from tiles import ROOT, Tiler, cq_table, verify_soc_mask
@@ -126,7 +127,8 @@ def main():
     cq = cq_table(args.vendor)
     configs = tiler.input_layout()
     print(f"TPIPE: {len(configs)} inputs, {len(cq)} CQ slots")
-    report = {"interpolation": fields, "tpipe": configs, "command_queue": cq}
+    report = {"interpolation": fields, "tpipe": configs, "command_queue": cq,
+              "pdaf": probe_pdaf(args.vendor)}
     selected = []
     for slot, name in enumerate(("gc08a3", "hi846")):
         sensor = Sensor(args.vendor, name)
