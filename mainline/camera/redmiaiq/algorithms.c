@@ -96,6 +96,28 @@ static double program_position(const struct iq_profile *iq, double energy)
 	return clamp(10 * log2(energy / first), 0, 10 * log2(last / first));
 }
 
+static double target_luma(const struct iq_profile *iq,
+			  const struct redmi_isp_settings *s)
+{
+	if (!iq->curve_count)
+		return iq->target;
+	/* RKAIQ ExpLevel is integration time in seconds times analogue and
+	 * ISP digital gain. measured_energy uses line microseconds and Q6/Q10.
+	 */
+	double level = measured_energy(iq, s) / (64.0 * 1024.0 * 1e6);
+	if (level <= iq->curve_exposure[0])
+		return iq->curve_luma[0];
+	for (unsigned i = 1; i < iq->curve_count; i++)
+		if (level <= iq->curve_exposure[i]) {
+			double x0 = iq->curve_exposure[i - 1], x1 = iq->curve_exposure[i];
+
+			return iq->curve_luma[i - 1] +
+			       (iq->curve_luma[i] - iq->curve_luma[i - 1]) *
+			       (level - x0) / (x1 - x0);
+		}
+	return iq->curve_luma[iq->curve_count - 1];
+}
+
 /* RKAIQ imx678_IMX678-4LANE-INIT AecSpeed retention values. Large scene
  * changes also obey a per-frame log-exposure slew limit so one heavily damped
  * step cannot still produce a visible flash.
@@ -188,6 +210,7 @@ static void expose(struct aiq *a, const struct redmi_isp_stats *st)
 	struct redmi_isp_settings *p = &a->params.settings;
 
 	a->level = fmax(1, st->green_sum / (2.0 * st->samples) - actual->black);
+	a->ae_target = target_luma(iq, actual);
 	if (!(st->flags & REDMI_AE_AUTO)) {
 		a->ae_auto = false;
 		a->ae_ev = a->ae_goal_ev = log2(measured_energy(iq, actual));
@@ -209,7 +232,7 @@ static void expose(struct aiq *a, const struct redmi_isp_stats *st)
 		 * coarse interpolation anchors.
 		 */
 		a->ae_goal_ev = total_ev_for_raw(iq, raw_ev +
-						 log2((double)iq->target / a->level));
+						 log2(a->ae_target / a->level));
 		a->goal = nearest(iq, exp2(a->ae_goal_ev));
 	}
 	double gap = a->ae_goal_ev - a->ae_ev;
@@ -329,6 +352,7 @@ void aiq_prepare(struct aiq *a, const struct iq_profile *iq, const struct redmi_
 		a->params.settings.lsc = 0;
 	a->index = a->goal = current_row(iq, s);
 	a->ae_ev = a->ae_goal_ev = log2(measured_energy(iq, s));
+	a->ae_target = target_luma(iq, s);
 	a->ae_auto = true;
 	a->white = a->white_goal = project(iq, (double)s->red / s->green, (double)s->blue / s->green);
 	a->wb_log[0] = log2(s->red);
@@ -353,7 +377,7 @@ const struct redmi_isp_params *aiq_process(struct aiq *a, const struct redmi_isp
 	 * under/overexposure using the RAW meter.
 	 */
 	double row = program_position(iq, measured_energy(iq, s));
-	double brightness = a->level * s->digital / (1024.0 * iq->target);
+	double brightness = a->level * s->digital / (1024.0 * a->ae_target);
 	a->lv = iq->max_bv + 50 - lround(row) + lround(10 * log2(brightness));
 	unsigned i = fmin(floor(a->white), iq->lights - 2);
 	double fraction = a->white - i;

@@ -293,6 +293,7 @@ function metrics() {
     ["场景亮度", frame && (frame.lv / 10).toFixed(1) + " LV"],
     ["模拟增益", frame && (frame.analogue / 64).toFixed(2) + "×"],
     ["数字增益", frame && (frame.digital / 1024).toFixed(2) + "×"],
+    ["目标亮度", frame?.target_luma != null && frame.target_luma.toFixed(1)],
     ["镜头阴影", frame && frame.lsc + " / 32"],
     ["对焦", sensor === "hi846" ? "固定" : frame && (frame.af_locked ? "已锁定 " : "搜索 ") + frame.focus],
   ]) {
@@ -406,6 +407,30 @@ function number(object, key, min, max, title, after) {
   });
   return input;
 }
+function scaled(object, key, scale, min, max, title, digits = 5) {
+  const input = element("input");
+  input.type = "number";
+  input.min = min;
+  input.max = max;
+  input.step = "any";
+  input.required = true;
+  input.value = Number((object[key] / scale).toFixed(digits));
+  input.title = title + " · " + min + " – " + max;
+  input.setAttribute("aria-label", title);
+  input.onchange = run(() => {
+    const value = input.valueAsNumber;
+    if (!input.validity.valid || !Number.isFinite(value) || value < min || value > max) {
+      input.value = Number((object[key] / scale).toFixed(digits));
+      throw new Error(input.title);
+    }
+    const raw = Math.round(value * scale);
+    if (raw === object[key]) return;
+    edit(() => {
+      object[key] = raw;
+    });
+  });
+  return input;
+}
 function checkBox(text, object, key, redraw = false) {
   const label = element("label", undefined, "row");
   const box = element("input");
@@ -462,10 +487,11 @@ function graph(parent, legends, options, getLines) {
   graph.append(canvas);
   parent.append(legend, graph);
   let area;
-  drawPanel = () => {
+  const draw = () => {
     area = chart(canvas, getLines(), options);
   };
-  return { canvas, geometry: () => area };
+  drawPanel = draw;
+  return { canvas, geometry: () => area, draw };
 }
 function selectPoint(graph, fn) {
   graph.canvas.classList.add("editable");
@@ -478,9 +504,61 @@ function selectPoint(graph, fn) {
 function exposure(s) {
   const ae = s.doc.ae;
   const program = ae.program;
-  const block = section("测光目标", "按 RAW 绿色通道统计选择曝光档位，目标亮度的范围为 1–220。");
-  slider(block, "目标亮度", ae, "target", 1, 220);
+  const curve = ae.curve;
+  const block = section(
+    "测光目标",
+    curve
+      ? "启用目标亮度曲线后，按曝光强度逐帧插值。下方固定目标作为无曲线配置的回退值。"
+      : "按 RAW 绿色通道统计选择曝光档位，目标亮度的范围为 1–220。",
+  );
+  slider(block, curve ? "固定回退目标" : "目标亮度", ae, "target", 1, 220);
   slider(block, "最高 BV × 10", ae, "max_bv", -100, 200);
+  let target = null;
+  if (curve) {
+    const targetBlock = section(
+      "目标亮度曲线",
+      "与 RKAIQ imx678 的动态目标亮度曲线同格式：横轴为曝光强度（秒 × 模拟增益 × ISP 数字增益），纵轴为目标亮度，点间线性插值。",
+    );
+    const options = { dots: true };
+    const xs = () => curve.exp_level_us.map(v => v / 1e6);
+    const ys = () => curve.setpoint_q8.map(v => v / 256);
+    target = graph(targetBlock, ["目标亮度"], options, () => {
+      options.yMax = Math.max(80, Math.ceil(Math.max(...ys()) / 20) * 20);
+      options.xLabels = xs().map(v => Number(v.toPrecision(4)).toString());
+      return [{ values: ys() }];
+    });
+    const remove = i => {
+      curve.exp_level_us.splice(i, 1);
+      curve.setpoint_q8.splice(i, 1);
+    };
+    const controls = curve.exp_level_us.map((_, i) => {
+      const drop = button("删除", () => edit(() => remove(i), true), "link");
+      drop.disabled = curve.exp_level_us.length <= 2;
+      return [
+        i + 1,
+        scaled(curve.exp_level_us, i, 1e6, 0, 4096, "曝光强度 " + (i + 1), 8),
+        scaled(curve.setpoint_q8, i, 256, 1, 255, "目标亮度 " + (i + 1), 3),
+        drop,
+      ];
+    });
+    targetBlock.append(
+      table(["#", "曝光强度", "目标亮度", ""], controls),
+      button("添加曲线点", () =>
+        edit(() => {
+          let index = 0;
+          for (let i = 0; i < curve.exp_level_us.length - 1; ++i)
+            if (curve.exp_level_us[i + 1] - curve.exp_level_us[i] >
+                curve.exp_level_us[index + 1] - curve.exp_level_us[index])
+              index = i;
+          const x0 = curve.exp_level_us[index], x1 = curve.exp_level_us[index + 1];
+          if (x1 - x0 < 2) throw new Error("相邻曝光强度之间没有空位");
+          curve.exp_level_us.splice(index + 1, 0, Math.round((x0 + x1) / 2));
+          curve.setpoint_q8.splice(index + 1, 0,
+            Math.round((curve.setpoint_q8[index] + curve.setpoint_q8[index + 1]) / 2));
+        }, true),
+      ),
+    );
+  }
   const lines = section("曝光路线", null, element("small", program.length + " 档 · 50 Hz", "muted"));
   const options = { yMax: 100, marker: s.aeRow };
   const plot = graph(lines, ["快门 / 33 ms", "模拟增益 / 16×", "数字增益 / 2.5×"], options, () =>
@@ -489,6 +567,13 @@ function exposure(s) {
       fill: i === 0,
     })),
   );
+  if (target) {
+    const routes = plot.draw;
+    drawPanel = () => {
+      target.draw();
+      routes();
+    };
+  }
   const rows = points(
     program,
     ["快门 (µs)", "模拟增益 (Q10)", "数字增益 (Q10)"],
@@ -1057,6 +1142,7 @@ function compare(s) {
     ["输出平均 Y", i => i.mean],
     ["感光度", i => i.frame.iso],
     ["曝光行数", i => i.frame.exposure_lines],
+    ["目标亮度", i => i.frame.target_luma != null ? i.frame.target_luma.toFixed(1) : "—"],
     ["白平衡 Q9", i => i.frame.wb.join(" / ")],
     ["色温估计", i => i.frame.cct + " K"],
     ["LSC", i => i.frame.lsc + " / 32"],

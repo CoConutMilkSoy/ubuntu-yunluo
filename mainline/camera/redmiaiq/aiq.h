@@ -12,6 +12,7 @@
 
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 #define MAX_AE 256
+#define MAX_AE_CURVE 16
 #define MAX_WB 32
 #define AF_STEPS 17
 #define ISO_COUNT 8
@@ -50,6 +51,8 @@ struct iq_profile {
 	unsigned slot;
 	unsigned target, count;
 	int max_bv;
+	double curve_exposure[MAX_AE_CURVE], curve_luma[MAX_AE_CURVE];
+	unsigned curve_count;
 	struct exposure program[MAX_AE];
 	unsigned lights;
 	struct gain wb[MAX_WB];
@@ -86,7 +89,7 @@ struct aiq {
 	struct af_state af;
 	double estimates[2][5];
 	unsigned samples, index, goal;
-	double white, white_goal, level, ae_ev, ae_goal_ev;
+	double white, white_goal, level, ae_target, ae_ev, ae_goal_ev;
 	double wb_log[3], wb_damp, level_history[4];
 	unsigned level_samples;
 	bool ae_auto;

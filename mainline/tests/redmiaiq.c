@@ -81,8 +81,75 @@ static double exposure_log2(const struct iq_profile *iq,
 	return log2(s->exposure * line_us * s->analogue * s->digital);
 }
 
-static void smoothing_test(struct iq_profile *iq)
+static double curve_luma(const struct iq_profile *iq,
+			 const struct redmi_isp_settings *s)
 {
+	double line_us = iq->slot ? 3800.0 / 288.0 : 3640.0 / 280.0;
+	double level = s->exposure * line_us * 1e-6 * (s->analogue / 64.0) * (s->digital / 1024.0);
+
+	if (level <= iq->curve_exposure[0])
+		return iq->curve_luma[0];
+	for (unsigned i = 1; i < iq->curve_count; i++)
+		if (level <= iq->curve_exposure[i])
+			return iq->curve_luma[i - 1] +
+			       (iq->curve_luma[i] - iq->curve_luma[i - 1]) *
+			       (level - iq->curve_exposure[i - 1]) /
+			       (iq->curve_exposure[i] - iq->curve_exposure[i - 1]);
+	return iq->curve_luma[iq->curve_count - 1];
+}
+
+static void target_curve_test(struct iq_profile *iq)
+{
+	struct aiq a = {};
+	struct redmi_isp_stats st = {
+		.settings = {
+			.version = REDMI_ISP_ABI, .stream = 6, .slot = iq->slot,
+			.analogue = 64, .digital = 1024, .black = 16,
+			.red = iq->wb[1].r, .green = iq->wb[1].g, .blue = iq->wb[1].b,
+			.focus = iq->slot ? 0 : iq->focus[8],
+		},
+		.samples = 100, .valid = 100, .green_sum = 3000, .green_valid_sum = 23200,
+	};
+
+	static const double rear_target[] = { 50, 48, 45, 37, 30, 20 };
+	static const double front_target[] = { 48, 50, 52, 45, 32, 25 };
+	static const double expected_exposure[] = { 0, .01, .02, .03, .049, .06125 };
+	const double *expected_target = iq->slot ? front_target : rear_target;
+
+	assert(iq->curve_count == 6);
+	for (unsigned i = 0; i < iq->curve_count; i++) {
+		assert(fabs(iq->curve_exposure[i] - expected_exposure[i]) < 1e-9);
+		assert(iq->curve_luma[i] == expected_target[i]);
+	}
+	for (unsigned i = 0; i < iq->curve_count; i++) {
+		st.settings.exposure = i == iq->curve_count - 1 ? (iq->slot ? 2520 : 2532)
+							       : iq->program[i].lines;
+		st.settings.analogue = i == iq->curve_count - 1 ? 1024 : iq->program[i].analogue;
+		st.settings.digital = i == iq->curve_count - 1 ? (iq->slot ? 1920 : 2560)
+							      : iq->program[i].digital;
+		aiq_prepare(&a, iq, &st);
+		assert(aiq_process(&a, &st));
+		assert(fabs(a.ae_target - curve_luma(iq, &st.settings)) < 1e-9);
+	}
+	st.settings.exposure = iq->slot ? 2520 : 2532;
+	st.settings.analogue = 1024;
+	st.settings.digital = iq->slot ? 1920 : 2560;
+	aiq_prepare(&a, iq, &st);
+	assert(aiq_process(&a, &st));
+	assert(fabs(a.ae_target - iq->curve_luma[5]) < 1e-9);
+
+	json_auto_t *legacy = json_deep_copy(iq->doc);
+	assert(json_object_del(json_object_get(legacy, "ae"), "curve") == 0);
+	char error[IQ_ERR];
+	struct iq_profile *plain = iq_parse(legacy, iq->slot, error);
+	assert(plain && !plain->curve_count && plain->target == iq->target);
+	iq_free(plain);
+}
+
+static void smoothing_test(struct iq_profile *dialed)
+{
+	struct iq_profile fixed = *dialed;
+	struct iq_profile *iq = &fixed;
 	struct aiq a = {};
 	struct redmi_isp_stats st = {
 		.settings = {
@@ -95,6 +162,7 @@ static void smoothing_test(struct iq_profile *iq)
 		.samples = 100, .valid = 100, .green_sum = 5200, .green_valid_sum = 23200,
 	};
 
+	fixed.curve_count = 0;
 	aiq_prepare(&a, iq, &st);
 	st.flags = REDMI_AE_AUTO;
 	double previous = exposure_log2(iq, &st.settings);
@@ -196,6 +264,12 @@ static void selftest(struct iq_profile *iq)
 	invalid(iq, NULL, "black", json_integer(64));
 	invalid(iq, NULL, "registers", json_array());
 	invalid(iq, "ae", "program", json_pack("[[iii],[iii]]", 5000, 1024, 1024, 1000, 1024, 1024));
+	invalid(iq, "ae", "curve", json_pack("{s:[i],s:[i]}",
+					      "exp_level_us", 0, "setpoint_q8", 10240));
+	invalid(iq, "ae", "curve", json_pack("{s:[i,i],s:[i,i]}",
+					      "exp_level_us", 10000, 10000, "setpoint_q8", 10240, 10240));
+	invalid(iq, "ae", "curve", json_pack("{s:[i,i],s:[i,i]}",
+					      "exp_level_us", 0, 100000, "setpoint_q8", 10240, 65281));
 	invalid(iq, "awb", "cct", json_pack("[ii]", 3100, 3100));
 	invalid(iq, "ccm", "weights", json_pack("[iii]", 0, 0, 0));
 	invalid(iq, "hlr", "grid", json_array());
@@ -210,6 +284,7 @@ static void selftest(struct iq_profile *iq)
 
 	aiq_prepare(&a, iq, &st);
 	assert(iq->count == 5);
+	target_curve_test(iq);
 	assert(!a.params.settings.lsc);
 	st.calibration.valid = REDMI_CAL_LSC;
 	for (unsigned i = 0; i < ARRAY_LEN(st.calibration.gain); i++)

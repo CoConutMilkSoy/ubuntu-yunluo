@@ -60,6 +60,8 @@ class TunerTest(unittest.TestCase):
         self.assertEqual(set(result["sensors"]), {"gc08a3", "hi846"})
         self.assertEqual(len(result["fields"]["derived"]), 53)
         for name, doc in result["sensors"].items():
+            self.assertEqual(len(doc["ae"]["curve"]["exp_level_us"]), 6)
+            self.assertEqual(len(doc["ae"]["curve"]["setpoint_q8"]), 6)
             payload = {"sensor": name, "action": "parse", "text": json.dumps(doc, indent=2)}
             code, body = self.request("/api", encode(payload))
             self.assertEqual(code, 200)
@@ -72,6 +74,11 @@ class TunerTest(unittest.TestCase):
             self.assertRaises(ValueError, decode, raw)
         for bad in ('{"x":0,"x":1}', '{"x":NaN}', "{}", "null"):
             self.assertEqual(self.request("/api", encode({"action": "parse", "text": bad}))[0], 400)
+        doc = deepcopy(self.tuner.factory["hi846"])
+        doc["ae"]["curve"]["exp_level_us"][1] = doc["ae"]["curve"]["exp_level_us"][0]
+        payload = {"sensor": "hi846", "action": "validate", "document": doc}
+        with self.assertRaisesRegex(ValueError, "ae"):
+            self.tuner.api(payload)
         doc = deepcopy(self.tuner.factory["hi846"])
         doc["gamma"][10] = 99999
         payload = {"action": "deploy", "sensor": "hi846", "document": doc,

@@ -18,6 +18,12 @@ HASHES = {
 }
 SENSORS = ("gc08a3", "hi846")
 EXPOSURE_STOPS = 5
+# RKAIQ imx678_isp_cfg_normal.json LinearAeCtrl.DySetpoint. ExpLevel is the
+# product of integration time in seconds, analogue gain and ISP digital gain.
+AE_TARGET_CURVES = (
+    ((0.0, 0.01, 0.02, 0.03, 0.049, 0.06125), (50.0, 48.0, 45.0, 37.0, 30.0, 20.0)),
+    ((0.0, 0.01, 0.02, 0.03, 0.049, 0.06125), (48.0, 50.0, 52.0, 45.0, 32.0, 25.0)),
+)
 
 
 def fixture(name, digest):
@@ -112,8 +118,14 @@ def profile(slot, regs, records, layout):
         raise ValueError("Preview scene disagrees with sensor defaults")
     iq = {
         "version": 1, "sensor": t["sensor"], "mode": "1632x1224",
-        "ae": {"target": t["target"], "program": exposure_program(t["exposure"]),
-               "max_bv": meter["max_bv"]},
+        "ae": {
+            "target": t["target"], "program": exposure_program(t["exposure"]),
+            "max_bv": meter["max_bv"],
+            "curve": {
+                "exp_level_us": [round(x * 1_000_000) for x in AE_TARGET_CURVES[slot][0]],
+                "setpoint_q8": [round(y * 256) for y in AE_TARGET_CURVES[slot][1]],
+            },
+        },
         "awb": {"illuminants": t["awb"], "calibrate": True, "cct": meter["cct"]},
         "af": {"positions": t["focus"]},
         "lsc": {"source": "eeprom", "ratio": 32},

@@ -97,12 +97,14 @@ static bool parse_exposure(struct iq_profile *iq, json_t *ae)
 {
 	json_t *target = json_object_get(ae, "target");
 	json_t *table = json_object_get(ae, "program");
+	json_t *curve = json_object_get(ae, "curve");
 	bool front = iq->slot == 1;
 	unsigned line = front ? 3800 : 3640;
 	unsigned clock = front ? 288000000 : 280000000;
 
 	json_t *max_bv = json_object_get(ae, "max_bv");
-	if (json_object_size(ae) != 3 || !integer(max_bv, -100, 200) || !integer(target, 1, 220) ||
+	if ((json_object_size(ae) != 3 && json_object_size(ae) != 4) ||
+	    !integer(max_bv, -100, 200) || !integer(target, 1, 220) ||
 	    json_array_size(table) < 2 || json_array_size(table) > MAX_AE)
 		return false;
 	iq->target = json_integer_value(target);
@@ -127,6 +129,28 @@ static bool parse_exposure(struct iq_profile *iq, json_t *ae)
 		if (i && e->energy < iq->program[i - 1].energy)
 			return false;
 	}
+	if (!curve)
+		return true;
+	json_t *exposure = json_object_get(curve, "exp_level_us");
+	json_t *setpoint = json_object_get(curve, "setpoint_q8");
+	unsigned count = json_array_size(exposure);
+
+	if (!json_is_object(curve) || json_object_size(curve) != 2 ||
+	    count < 2 || count > MAX_AE_CURVE || json_array_size(setpoint) != count)
+		return false;
+	long long previous = -1;
+	for (unsigned i = 0; i < count; i++) {
+		json_t *x = json_array_get(exposure, i);
+		json_t *y = json_array_get(setpoint, i);
+
+		if (!integer(x, 0, 4096000000LL) || !integer(y, 256, 65280) ||
+		    (i && json_integer_value(x) <= previous))
+			return false;
+		previous = json_integer_value(x);
+		iq->curve_exposure[i] = json_integer_value(x) / 1e6;
+		iq->curve_luma[i] = json_integer_value(y) / 256.0;
+	}
+	iq->curve_count = count;
 	return true;
 }
 
@@ -365,7 +389,7 @@ struct iq_profile *iq_parse(json_t *doc, int slot, char error[IQ_ERR])
 	    !integer(json_object_get(doc, "version"), 1, 1) ||
 	    sensor_id(json_string_value(json_object_get(doc, "sensor"))) != slot)
 		goto fail;
-	field = "ae.program or ae.target";
+	field = "ae.program, ae.target or ae.curve";
 	if (!parse_exposure(iq, json_object_get(doc, "ae")))
 		goto fail;
 	field = "awb";

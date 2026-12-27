@@ -200,14 +200,15 @@ static json_t *status(struct engine *e)
 		for (int j = 0; j < 16; j++)
 			json_array_append_new(hist, json_integer(st->histogram[j]));
 		frame = json_pack("{s:s,s:I,s:I,s:I,s:s?,s:i,s:i,s:i,s:i,s:[i,i,i],s:i,"
-				  "s:i,s:i,s:i,s:f,s:b,s:i,s:O,s:i,s:i,s:[i,i,i]}",
+				  "s:i,s:i,s:i,s:f,s:f,s:b,s:i,s:O,s:i,s:i,s:[i,i,i]}",
 				  "sensor", sensor_names[p->slot], "stream", (json_int_t)p->stream,
 				  "frame", (json_int_t)st->frame, "source_frame", (json_int_t)p->sequence,
 				  "applied", applied ? iq->digest : NULL, "exposure_lines", p->exposure,
 				  "analogue", p->analogue, "digital", p->digital, "focus", p->focus,
 				  "wb", p->red, p->green, p->blue, "lsc", p->lsc, "iso", a->iso,
 				  "calibration", st->calibration.valid, "ae_row", a->index,
-				  "level", a->level, "af_locked", a->af.locked, "auto", st->flags & 7,
+				  "level", a->level, "target_luma", a->ae_target,
+				  "af_locked", a->af.locked, "auto", st->flags & 7,
 				  "histogram", hist, "lv", a->lv, "cct", a->cct,
 				  "hlr", p->hlr & 31, (p->hlr >> 8) & 31, (p->hlr >> 16) & 7);
 		const struct af_state *af = &a->af;
