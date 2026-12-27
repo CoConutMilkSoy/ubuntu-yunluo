@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /* Exercise the same ARM64 algorithms linked into the tablet daemon. */
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -70,6 +71,101 @@ static void focus_test(struct aiq *a, struct redmi_isp_stats *st)
 	st->settings.focus = 251;
 	assert(aiq_process(a, st)->settings.focus == 251 && !a->af.request);
 	st->flags |= REDMI_AF_AUTO;
+}
+
+static double exposure_log2(const struct iq_profile *iq,
+			    const struct redmi_isp_settings *s)
+{
+	double line_us = iq->slot ? 3800.0 / 288.0 : 3640.0 / 280.0;
+
+	return log2(s->exposure * line_us * s->analogue * s->digital);
+}
+
+static void smoothing_test(struct iq_profile *iq)
+{
+	struct aiq a = {};
+	struct redmi_isp_stats st = {
+		.settings = {
+			.version = REDMI_ISP_ABI, .stream = 7, .slot = iq->slot,
+			.exposure = iq->program[2].lines, .analogue = iq->program[2].analogue,
+			.digital = iq->program[2].digital, .black = 16,
+			.red = iq->wb[1].r, .green = iq->wb[1].g, .blue = iq->wb[1].b,
+			.focus = iq->slot ? 0 : iq->focus[8],
+		},
+		.samples = 100, .valid = 100, .green_sum = 5200, .green_valid_sum = 23200,
+	};
+
+	aiq_prepare(&a, iq, &st);
+	st.flags = REDMI_AE_AUTO;
+	double previous = exposure_log2(iq, &st.settings);
+	double initial = previous;
+	for (st.frame = 0; st.frame < 90; st.frame++) {
+		const struct redmi_isp_params *p = aiq_process(&a, &st);
+
+		assert(p);
+		double current = exposure_log2(iq, &p->settings);
+
+		assert(fabs(previous - current) <= 0.13);
+		previous = current;
+		st.settings = p->settings;
+	}
+	assert(previous - initial > 1.5);
+	double peak = previous;
+	st.green_sum = 27200;
+	for (; st.frame < 180; st.frame++) {
+		const struct redmi_isp_params *p = aiq_process(&a, &st);
+
+		assert(p);
+		double current = exposure_log2(iq, &p->settings);
+
+		assert(fabs(previous - current) <= 0.13);
+		previous = current;
+		st.settings = p->settings;
+	}
+	assert(peak - previous > 0.5);
+
+	memset(&a, 0, sizeof(a));
+	st = (struct redmi_isp_stats){
+		.settings = {
+			.version = REDMI_ISP_ABI, .stream = 8, .slot = iq->slot,
+			.exposure = iq->program[1].lines, .analogue = iq->program[1].analogue,
+			.digital = iq->program[1].digital, .black = 16,
+			.red = iq->wb[1].r, .green = iq->wb[1].g, .blue = iq->wb[1].b,
+			.focus = iq->slot ? 0 : iq->focus[8],
+		},
+		.samples = 100, .valid = 100, .green_sum = 3000, .green_valid_sum = 23200,
+	};
+	double floor = st.settings.black * st.valid;
+	double signal = 10000;
+	double initial_red = st.settings.red, initial_blue = st.settings.blue;
+
+	st.red_sum = lround(floor + signal * st.settings.green / initial_red);
+	st.blue_sum = lround(floor + signal * st.settings.green / initial_blue);
+	aiq_prepare(&a, iq, &st);
+	st.flags = REDMI_AWB_AUTO;
+	for (st.frame = 0; st.frame < 20; st.frame++) {
+		const struct redmi_isp_params *p = aiq_process(&a, &st);
+
+		assert(p);
+		st.settings = p->settings;
+	}
+	st.red_sum = lround(floor + signal * iq->wb[4].g / iq->wb[4].r);
+	st.blue_sum = lround(floor + signal * iq->wb[4].g / iq->wb[4].b);
+	double red = st.settings.red, blue = st.settings.blue;
+	for (; st.frame < 180; st.frame++) {
+		const struct redmi_isp_params *p = aiq_process(&a, &st);
+
+		assert(p);
+		assert(fabs(log2((double)p->settings.red / red)) <= 0.04);
+		assert(fabs(log2((double)p->settings.green / st.settings.green)) <= 0.04);
+		assert(fabs(log2((double)p->settings.blue / blue)) <= 0.04);
+		red = p->settings.red;
+		blue = p->settings.blue;
+		st.settings = p->settings;
+	}
+	assert(log2(red / initial_red) > 0.25 && log2(blue / initial_blue) < -0.25);
+	assert(fabs(log2((double)red / iq->wb[4].r)) < 0.05);
+	assert(fabs(log2((double)blue / iq->wb[4].b)) < 0.05);
 }
 
 static void invalid(struct iq_profile *iq, const char *section, const char *key, json_t *value)
@@ -170,6 +266,7 @@ static void selftest(struct iq_profile *iq)
 		st.settings = p->settings;
 	}
 	assert(a.index < start);
+	smoothing_test(iq);
 	if (!iq->slot) {
 		measure_test();
 		focus_test(&a, &st);

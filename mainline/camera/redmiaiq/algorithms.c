@@ -96,15 +96,60 @@ static double program_position(const struct iq_profile *iq, double energy)
 	return clamp(10 * log2(energy / first), 0, 10 * log2(last / first));
 }
 
-/* RKAIQ AecSpeed retention: dark->bright and over-exposure respond quickly,
- * bright->dark and under-exposure retain more of the last frame.
+/* RKAIQ imx678_IMX678-4LANE-INIT AecSpeed retention values. Large scene
+ * changes also obey a per-frame log-exposure slew limit so one heavily damped
+ * step cannot still produce a visible flash.
  */
-#define AE_DAMP_OVER		0.15
-#define AE_DAMP_UNDER		0.45
+#define AE_DAMP_OVER		0.30
+#define AE_DAMP_UNDER		0.50
+#define AE_MAX_STEP_EV		0.08
+
+/* imx678 dampFactor: gains retain 0.70..0.90 of their previous value. */
+#define WB_DAMP_MIN		0.70
+#define WB_DAMP_MAX		0.90
+#define WB_DAMP_STEP		0.05
+#define WB_LEVEL_VARIANCE	0.04
+#define WB_MAX_STEP_LOG2	0.025
+#define WB_MAX_POSITION_STEP	0.04
 
 static double interpolate_log(double low, double high, double t)
 {
 	return exp2(log2(low) + (log2(high) - log2(low)) * t);
+}
+
+static double raw_energy(const struct exposure *e)
+{
+	/* Metering happens before DIP, so digital gain is not in RAW. */
+	return (double)e->us * e->analogue;
+}
+
+static double total_ev_for_raw(const struct iq_profile *iq, double raw_ev)
+{
+	unsigned low = 0;
+
+	while (low + 2 < iq->count &&
+	       raw_ev > log2(raw_energy(&iq->program[low + 1])))
+		low++;
+	const struct exposure *lo = &iq->program[low], *hi = &iq->program[low + 1];
+	double lo_raw = log2(raw_energy(lo)), hi_raw = log2(raw_energy(hi));
+	double lo_ev = log2(lo->energy), hi_ev = log2(hi->energy);
+	double t = clamp((raw_ev - lo_raw) / (hi_raw - lo_raw), 0, 1);
+
+	return lo_ev + (hi_ev - lo_ev) * t;
+}
+
+static double raw_ev_at_total(const struct iq_profile *iq, double ev)
+{
+	unsigned low = 0;
+
+	while (low + 2 < iq->count && ev > log2(iq->program[low + 1].energy))
+		low++;
+	const struct exposure *lo = &iq->program[low], *hi = &iq->program[low + 1];
+	double lo_ev = log2(lo->energy), hi_ev = log2(hi->energy);
+	double t = clamp((ev - lo_ev) / (hi_ev - lo_ev), 0, 1);
+
+	return log2(raw_energy(lo)) +
+	       (log2(raw_energy(hi)) - log2(raw_energy(lo))) * t;
 }
 
 static void set_exposure(struct aiq *a, double ev)
@@ -145,7 +190,7 @@ static void expose(struct aiq *a, const struct redmi_isp_stats *st)
 	a->level = fmax(1, st->green_sum / (2.0 * st->samples) - actual->black);
 	if (!(st->flags & REDMI_AE_AUTO)) {
 		a->ae_auto = false;
-		a->ae_ev = log2(measured_energy(iq, actual));
+		a->ae_ev = a->ae_goal_ev = log2(measured_energy(iq, actual));
 		a->index = a->goal = current_row(iq, actual);
 		p->exposure = actual->exposure;
 		p->analogue = actual->analogue;
@@ -154,25 +199,52 @@ static void expose(struct aiq *a, const struct redmi_isp_stats *st)
 	}
 	if (!a->ae_auto) {
 		a->ae_auto = true;
-		a->ae_ev = log2(measured_energy(iq, actual));
+		a->ae_ev = a->ae_goal_ev = log2(measured_energy(iq, actual));
 		a->index = a->goal = current_row(iq, actual);
 	}
 	if ((st->frame & 3) == 1 || !st->frame) {
-		const struct exposure *row = &iq->program[a->index];
-		double energy = (double)row->us * row->analogue * 1024;
+		double raw_ev = raw_ev_at_total(iq, a->ae_ev);
 
-		/* Metering precedes DIP, so digital gain is absent in the RAW sum. */
-		a->goal = nearest(iq, energy * iq->target / a->level);
+		/* Keep the target continuous instead of snapping to one of the five
+		 * coarse interpolation anchors.
+		 */
+		a->ae_goal_ev = total_ev_for_raw(iq, raw_ev +
+						 log2((double)iq->target / a->level));
+		a->goal = nearest(iq, exp2(a->ae_goal_ev));
 	}
-	double target = log2(iq->program[a->goal].energy);
-	double gap = target - a->ae_ev;
+	double gap = a->ae_goal_ev - a->ae_ev;
 
-	if (fabs(gap) < 0.002)
-		a->ae_ev = target;
-	else
-		a->ae_ev += gap * (1.0 - (gap > 0 ? AE_DAMP_UNDER : AE_DAMP_OVER));
+	if (fabs(gap) < 0.002) {
+		a->ae_ev = a->ae_goal_ev;
+	} else {
+		double step = gap * (1.0 - (gap > 0 ? AE_DAMP_UNDER : AE_DAMP_OVER));
+
+		a->ae_ev += clamp(step, -AE_MAX_STEP_EV, AE_MAX_STEP_EV);
+	}
 	a->index = nearest(iq, exp2(a->ae_ev));
 	set_exposure(a, a->ae_ev);
+}
+
+static void update_wb_damp(struct aiq *a)
+{
+	double mean = 0, variance = 0;
+
+	a->level_history[a->level_samples % ARRAY_LEN(a->level_history)] = a->level;
+	if (a->level_samples < ARRAY_LEN(a->level_history))
+		a->level_samples++;
+	if (a->level_samples < ARRAY_LEN(a->level_history))
+		return;
+	for (unsigned i = 0; i < ARRAY_LEN(a->level_history); i++)
+		mean += a->level_history[i];
+	mean /= ARRAY_LEN(a->level_history);
+	for (unsigned i = 0; i < ARRAY_LEN(a->level_history); i++) {
+		double delta = a->level_history[i] - mean;
+
+		variance += delta * delta;
+	}
+	variance /= ARRAY_LEN(a->level_history) * mean * mean;
+	a->wb_damp += variance > WB_LEVEL_VARIANCE ? -WB_DAMP_STEP : WB_DAMP_STEP;
+	a->wb_damp = clamp(a->wb_damp, WB_DAMP_MIN, WB_DAMP_MAX);
 }
 
 static void balance(struct aiq *a, const struct redmi_isp_stats *st)
@@ -188,9 +260,15 @@ static void balance(struct aiq *a, const struct redmi_isp_stats *st)
 		p->red = s->red;
 		p->green = s->green;
 		p->blue = s->blue;
+		a->wb_log[0] = log2(p->red);
+		a->wb_log[1] = log2(p->green);
+		a->wb_log[2] = log2(p->blue);
 		a->samples = 0;
+		a->level_samples = 0;
+		a->wb_damp = WB_DAMP_MAX;
 		return;
 	}
+	update_wb_damp(a);
 	if ((st->frame & 3) == 1 && st->valid >= 8) {
 		double floor = (double)s->black * st->valid;
 		double r = st->red_sum - floor, b = st->blue_sum - floor;
@@ -206,14 +284,30 @@ static void balance(struct aiq *a, const struct redmi_isp_stats *st)
 						    median(a->estimates[1], n));
 		}
 	}
-	a->white += clamp((a->white_goal - a->white) / 6, -.125, .125);
-	unsigned i = fmin(floor(a->white), iq->lights - 2);
-	double t = a->white - i;
-	const struct gain *lo = &iq->wb[i], *hi = &iq->wb[i + 1];
+	a->white += clamp((a->white_goal - a->white) * (1 - a->wb_damp),
+			  -WB_MAX_POSITION_STEP, WB_MAX_POSITION_STEP);
+	/* Compute the target at white_goal, then damp the final RGB gains
+	 * directly in the log domain, matching RKAIQ's gain-level damping.
+	 */
+	unsigned gi = fmin(floor(a->white_goal), iq->lights - 2);
+	double gt = clamp(a->white_goal - gi, 0, 1);
+	const struct gain *glo = &iq->wb[gi], *ghi = &iq->wb[gi + 1];
+	double goal[3] = {
+		((1 - gt) * glo->r + gt * ghi->r) * f->r,
+		((1 - gt) * glo->g + gt * ghi->g) * f->g,
+		((1 - gt) * glo->b + gt * ghi->b) * f->b,
+	};
 
-	p->red = lround(clamp(((1 - t) * lo->r + t * hi->r) * f->r, 256, 2048));
-	p->green = lround(clamp(((1 - t) * lo->g + t * hi->g) * f->g, 256, 2048));
-	p->blue = lround(clamp(((1 - t) * lo->b + t * hi->b) * f->b, 256, 2048));
+	for (unsigned c = 0; c < ARRAY_LEN(a->wb_log); c++) {
+		double target = log2(clamp(goal[c], 256, 2048));
+		double delta = clamp((target - a->wb_log[c]) * (1 - a->wb_damp),
+				     -WB_MAX_STEP_LOG2, WB_MAX_STEP_LOG2);
+
+		a->wb_log[c] = clamp(a->wb_log[c] + delta, log2(256.0), log2(2048.0));
+	}
+	p->red = lround(clamp(exp2(a->wb_log[0]), 256, 2048));
+	p->green = lround(clamp(exp2(a->wb_log[1]), 256, 2048));
+	p->blue = lround(clamp(exp2(a->wb_log[2]), 256, 2048));
 }
 
 void aiq_prepare(struct aiq *a, const struct iq_profile *iq, const struct redmi_isp_stats *st)
@@ -234,9 +328,13 @@ void aiq_prepare(struct aiq *a, const struct iq_profile *iq, const struct redmi_
 	    !lsc_convert(a->params.shading, cal->gain, iq->slot ? 3 : 1)))
 		a->params.settings.lsc = 0;
 	a->index = a->goal = current_row(iq, s);
-	a->ae_ev = log2(measured_energy(iq, s));
+	a->ae_ev = a->ae_goal_ev = log2(measured_energy(iq, s));
 	a->ae_auto = true;
 	a->white = a->white_goal = project(iq, (double)s->red / s->green, (double)s->blue / s->green);
+	a->wb_log[0] = log2(s->red);
+	a->wb_log[1] = log2(s->green);
+	a->wb_log[2] = log2(s->blue);
+	a->wb_damp = WB_DAMP_MAX;
 	a->af.wait = 10;
 }
 
