@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* L83 CSI-2 -> SENINF -> CAMSV4 -> DRAM -> ISP6s DIP -> VB2. */
 #include <linux/bitfield.h>
+#include <linux/cacheflush.h>
 #include <linux/delay.h>
 #include <linux/interrupt.h>
 #include <linux/iommu.h>
@@ -12,6 +13,7 @@
 #include <linux/sizes.h>
 
 #include "redmi-camera.h"
+#include "redmi-af.h"
 #include "tables.h"
 
 #define SV_MODULE	0x010
@@ -88,6 +90,7 @@ static const size_t lengths[] = { SZ_2M, SZ_2M, SZ_4K, SZ_64K, SZ_16K, SZ_64K, S
 
 struct redmi_hw {
 	struct engine *sv, *dip;
+	struct sg_table *raw[2];
 	void *cpu[NUM_BUFS];
 	dma_addr_t bus[NUM_BUFS];
 	struct saved_reg saved[128];
@@ -212,13 +215,37 @@ static void power_off(struct engine *e)
 	pm_runtime_put_sync(e->dev);
 }
 
+static void raw_to_device(struct redmi_hw *hw, unsigned int index)
+{
+	flush_kernel_vmap_range(hw->cpu[index], lengths[index]);
+	dma_sync_sgtable_for_device(hw->sv->dev, hw->raw[index], DMA_BIDIRECTIONAL);
+}
+
 static int alloc_buffers(struct redmi_hw *hw)
 {
 	struct device *dev = hw->sv->dev;
 	unsigned int i;
 
 	for (i = 0; i < NUM_BUFS; i++) {
-		hw->cpu[i] = dma_alloc_coherent(dev, lengths[i], &hw->bus[i], GFP_KERNEL);
+		/* CAMSV writes and DIP reads the same IOVA. Map only the two
+		 * Bayer planes cacheably: 3A samples many small neighbours in
+		 * each line. CQ, headers and register shadows stay coherent.
+		 */
+		if (i <= RAW1) {
+			struct sg_table *sgt;
+
+			sgt = dma_alloc_noncontiguous(dev, lengths[i], DMA_BIDIRECTIONAL,
+						      GFP_KERNEL, 0);
+			if (!sgt)
+				return -ENOMEM;
+			hw->raw[i] = sgt;
+			hw->bus[i] = sg_dma_address(sgt->sgl);
+			hw->cpu[i] = dma_vmap_noncontiguous(dev, lengths[i], sgt);
+			if (hw->cpu[i])
+				raw_to_device(hw, i);
+		} else {
+			hw->cpu[i] = dma_alloc_coherent(dev, lengths[i], &hw->bus[i], GFP_KERNEL);
+		}
 		if (!hw->cpu[i])
 			return -ENOMEM;
 		if (!redmi_dma_valid(hw->bus[i], lengths[i]))
@@ -232,9 +259,16 @@ static void free_buffers(struct redmi_hw *hw)
 	unsigned int i;
 
 	for (i = 0; i < NUM_BUFS; i++) {
-		if (!hw->cpu[i])
-			continue;
-		dma_free_coherent(hw->sv->dev, lengths[i], hw->cpu[i], hw->bus[i]);
+		if (i <= RAW1) {
+			if (hw->cpu[i])
+				dma_vunmap_noncontiguous(hw->sv->dev, hw->cpu[i]);
+			if (hw->raw[i])
+				dma_free_noncontiguous(hw->sv->dev, lengths[i], hw->raw[i],
+						       DMA_BIDIRECTIONAL);
+			hw->raw[i] = NULL;
+		} else if (hw->cpu[i]) {
+			dma_free_coherent(hw->sv->dev, lengths[i], hw->cpu[i], hw->bus[i]);
+		}
 		hw->cpu[i] = NULL;
 	}
 }
@@ -764,11 +798,18 @@ reset:
 
 void redmi_hw_meter(struct redmi_camera *cam, struct redmi_isp_stats *stats)
 {
-	const u8 *raw = cam->hw->cpu[cam->sequence & 1];
+	struct redmi_hw *hw = cam->hw;
+	unsigned int index = cam->sequence & 1;
+	const u8 *raw = hw->cpu[index];
 	bool front = cam->active->path == FRONT;
 	int black = cam->params.settings.black;
 	unsigned int x, y;
 
+	/* The other plane is being captured. Finish CPU access before
+	 * redmi_hw_wait() can enqueue this plane for reuse.
+	 */
+	invalidate_kernel_vmap_range(hw->cpu[index], lengths[index]);
+	dma_sync_sgtable_for_cpu(hw->sv->dev, hw->raw[index], DMA_BIDIRECTIONAL);
 	/* Average green on the 48-pixel grid used by the old preview. Only
 	 * unsaturated Bayer quads above the black floor take part in AWB.
 	 */
@@ -789,17 +830,11 @@ void redmi_hw_meter(struct redmi_camera *cam, struct redmi_isp_stats *stats)
 			stats->blue_sum += b;
 		}
 	}
-	if (front)
-		return;
-	/* Two spatial frequencies, centre third, same green phase throughout. */
-	for (y = REDMI_HEIGHT / 3; y < 2 * REDMI_HEIGHT / 3; y += 12) {
-		const u8 *row = raw + y * REDMI_WIDTH;
-
-		for (x = REDMI_WIDTH / 3; x + 10 < 2 * REDMI_WIDTH / 3; x += 2) {
-			stats->fine += abs(row[x] - row[x + 2]);
-			stats->coarse += abs(row[x] - row[x + 10]);
-		}
-	}
+	static_assert(REDMI_WIDTH == REDMI_AF_COLS * REDMI_AF_TILE);
+	static_assert(REDMI_HEIGHT == REDMI_AF_ROWS * REDMI_AF_TILE);
+	if (!front)
+		redmi_af_meter(raw, stats);
+	raw_to_device(hw, index);
 }
 
 int redmi_hw_start(struct redmi_camera *cam)

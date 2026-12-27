@@ -5,6 +5,72 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../camera/redmiaiq/aiq.h"
+#include "../camera/redmi-af.h"
+
+static void measure_test(void)
+{
+	enum { W = REDMI_AF_TILE * REDMI_AF_COLS, H = REDMI_AF_TILE * REDMI_AF_ROWS };
+	struct redmi_isp_stats st = {};
+	uint8_t *raw = calloc(W, H);
+
+	assert(raw);
+	for (int y = 0; y < H; y++)
+		for (int x = 0; x < W; x++)
+			raw[y * W + x] = x % REDMI_AF_TILE + y % REDMI_AF_TILE;
+	redmi_af_meter(raw, &st);
+	for (int i = 0; i < REDMI_AF_ROWS; i++)
+		for (int j = 0; j < REDMI_AF_COLS; j++) {
+			assert(st.af[i][j].fine == 2 * 144 * 4 * 4);
+			assert(st.af[i][j].coarse == 2 * 144 * 20 * 20);
+		}
+	memset(raw, 0, W * H);
+	raw[(H - 14) * W + W - REDMI_AF_TILE + 2] = 255;
+	redmi_af_meter(raw, &st);
+	assert(st.af[11][15].fine == 255 * 255 && !st.af[11][15].coarse);
+	assert(!st.af[0][0].fine && !st.af[11][14].fine);
+	free(raw);
+}
+
+static void focus_test(struct aiq *a, struct redmi_isp_stats *st)
+{
+	const unsigned *codes = a->profile->focus;
+	int points[][3] = {{0, 0, 0}, {65535, 0, 7}, {0, 65535, 11}, {65535, 65535, 16},
+			   {32768, 32768, 9}, {3540, 49999, 3}};
+
+	for (unsigned k = 0; k < ARRAY_LEN(points); k++) {
+		int x = points[k][0], y = points[k][1], goal = points[k][2];
+		aiq_focus_at(a, k + 1, x, y);
+		assert(!a->af.locked);
+		for (unsigned n = 0; n < 55; n++) {
+			int col = x * REDMI_AF_COLS / 65536, row = y * REDMI_AF_ROWS / 65536;
+			for (int i = 0; i < REDMI_AF_ROWS; i++)
+				for (int j = 0; j < REDMI_AF_COLS; j++) {
+					int target = abs(i - row) <= 1 && abs(j - col) <= 1 ? goal : 14;
+					int delta = abs((int)st->settings.focus - (int)codes[target]);
+					st->af[i][j] = (struct redmi_af_window){ 20000 - 60 * delta, 50000 };
+				}
+			st->frame++;
+			const struct redmi_isp_params *p = aiq_process(a, st);
+			assert(!a->af.locked || st->settings.focus == codes[goal]);
+			st->settings = p->settings;
+		}
+		assert(a->af.locked && a->af.request == k + 1 && st->settings.focus == codes[goal]);
+	}
+	unsigned previous = st->settings.focus;
+	aiq_focus_at(a, 98, 1, 0);
+	aiq_focus_at(a, 99, 1, 0);
+	memset(st->af, 0, sizeof(st->af));
+	for (unsigned n = 0; n < 55; n++) {
+		st->frame++;
+		st->settings = aiq_process(a, st)->settings;
+	}
+	assert(a->af.request == 99 && !a->af.locked && a->af.failed);
+	assert(st->settings.focus == previous);
+	st->flags &= ~REDMI_AF_AUTO;
+	st->settings.focus = 251;
+	assert(aiq_process(a, st)->settings.focus == 251 && !a->af.request);
+	st->flags |= REDMI_AF_AUTO;
+}
 
 static void invalid(struct iq_profile *iq, const char *section, const char *key, json_t *value)
 {
@@ -26,7 +92,7 @@ static void selftest(struct iq_profile *iq)
 			.red = 780, .green = 512, .blue = 880, .focus = iq->slot ? 0 : 214,
 		},
 		.samples = 100, .valid = 100, .green_sum = 5000, .green_valid_sum = 5000,
-		.red_sum = 2200, .blue_sum = 2100, .fine = 5000, .coarse = 10000,
+		.red_sum = 2200, .blue_sum = 2100,
 	};
 
 	invalid(iq, NULL, "sensor", json_string(sensor_names[!iq->slot]));
@@ -75,8 +141,10 @@ static void selftest(struct iq_profile *iq)
 		assert(p->settings.red >= 256 && p->settings.blue <= 2048);
 		assert(!(p->settings.hlr & ~0x71f1f));
 		st.settings = p->settings;
-		if (!iq->slot)
-			st.fine = 10000 - 20 * abs((int)st.settings.focus - (int)iq->focus[8]);
+		if (!iq->slot) {
+			st.af[5][7].fine = 10000 - 20 * abs((int)st.settings.focus - (int)iq->focus[8]);
+			st.af[5][7].coarse = 20000;
+		}
 	}
 	assert(a.index > start);
 	if (iq->slot)
@@ -91,6 +159,10 @@ static void selftest(struct iq_profile *iq)
 		st.settings = p->settings;
 	}
 	assert(a.index < start);
+	if (!iq->slot) {
+		measure_test();
+		focus_test(&a, &st);
+	}
 	printf("%s: IQ validation, 3A, manual controls and calibration OK\n", sensor_names[iq->slot]);
 }
 

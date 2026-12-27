@@ -144,7 +144,7 @@ def prepare(ubuntu, installed=False):
             target = KERNEL / "drivers/media/platform/mediatek/yunluo"
             target.mkdir(exist_ok=True)
             for name in ("Kconfig", "Makefile", "yun-camera.c", "yun-sensors.c",
-                         "yun-video.c", "yun-isp.c", "redmi-camera.h", "redmi-isp.h"):
+                         "yun-video.c", "yun-isp.c", "redmi-camera.h", "redmi-isp.h", "redmi-af.h"):
                 update(camera / name, target / name)
             out = ROOT / "build/mainline/ubuntu/camera/iqfiles"
             for name, args in (("tables", []), ("preview", [out])):

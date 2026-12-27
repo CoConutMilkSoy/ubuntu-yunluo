@@ -152,69 +152,6 @@ static void balance(struct aiq *a, const struct redmi_isp_stats *st)
 	p->blue = lround(clamp(((1 - t) * lo->b + t * hi->b) * f->b, 256, 2048));
 }
 
-static void focus_move(struct af_state *af, unsigned index)
-{
-	af->index = index;
-	af->wait = 3;
-}
-
-static void autofocus(struct aiq *a, const struct redmi_isp_stats *st)
-{
-	struct af_state *af = &a->af;
-
-	if (st->settings.focus != a->profile->focus[af->index])
-		return;
-	if (af->wait) {
-		af->wait--;
-		return;
-	}
-	if (!st->coarse)
-		return;
-	double score = (double)st->fine / st->coarse;
-	if (af->locked) {
-		af->wait = 3;
-		af->history[af->samples++ % 6] = score;
-		if (af->samples < 6)
-			return;
-		double max = 0, min = DBL_MAX;
-		for (int i = 0; i < 6; i++) {
-			max = fmax(max, af->history[i]);
-			min = fmin(min, af->history[i]);
-		}
-		if (fabs(median(af->history, 6) - af->reference) < fmax(af->tolerance, max - min))
-			return;
-		*af = (struct af_state){ .wait = 3 };
-		return;
-	}
-	af->scores[af->index] = score;
-	if (!af->count || score > af->scores[af->best])
-		af->best = af->index;
-	af->count++;
-	if (af->count < 5) {
-		focus_move(af, af->index + 4);
-		return;
-	}
-	if (af->count == 5) {
-		if (af->best >= 2)
-			af->refine[af->refinements++] = af->best - 2;
-		if (af->best + 2 < AF_STEPS)
-			af->refine[af->refinements++] = af->best + 2;
-	}
-	if (af->refinements) {
-		focus_move(af, af->refine[--af->refinements]);
-		return;
-	}
-	af->reference = af->scores[af->best];
-	double min = af->reference;
-	for (unsigned i = 0; i < AF_STEPS; i++)
-		if (af->scores[i] > 0)
-			min = fmin(min, af->scores[i]);
-	af->tolerance = fmax((af->reference - min) / 2, af->reference / 8);
-	af->locked = true;
-	af->index = af->best;
-	af->wait = 15;
-}
-
 void aiq_prepare(struct aiq *a, const struct iq_profile *iq, const struct redmi_isp_stats *st)
 {
 	const struct redmi_isp_calibration *cal = &st->calibration;
@@ -260,7 +197,7 @@ const struct redmi_isp_params *aiq_process(struct aiq *a, const struct redmi_isp
 	aiq_color(a);
 	if (!iq->slot) {
 		if (st->flags & REDMI_AF_AUTO) {
-			autofocus(a, st);
+			aiq_autofocus(a, st);
 			p->focus = iq->focus[a->af.index];
 		} else {
 			p->focus = s->focus;

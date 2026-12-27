@@ -33,6 +33,7 @@ struct engine {
 	struct meta_queue stats, params;
 	struct redmi_isp_stats last;
 	int64_t last_frame;
+	uint32_t focus_request;
 	bool prepared;
 };
 
@@ -209,6 +210,11 @@ static json_t *status(struct engine *e)
 				  "level", a->level, "af_locked", a->af.locked, "auto", st->flags & 7,
 				  "histogram", hist, "lv", a->lv, "cct", a->cct,
 				  "hlr", p->hlr & 31, (p->hlr >> 8) & 31, (p->hlr >> 16) & 7);
+		const struct af_state *af = &a->af;
+		const char *state = p->slot ? "fixed" : !(st->flags & REDMI_AF_AUTO) ? "manual" :
+				    af->locked ? "locked" : af->failed ? "failed" : "searching";
+		json_object_set_new(frame, "af", json_pack("{s:s,s:I,s:i,s:i}", "state", state,
+				    "request", (json_int_t)af->request, "x", af->x, "y", af->y));
 	}
 	int64_t remaining = db->deadline - now_ms();
 	return json_pack("{s:O,s:O,s:O?,s:s?,s:s?,s:i}", "profiles", profiles, "errors", errors,
@@ -308,6 +314,23 @@ static json_t *change(struct engine *e, int slot, const char *action, json_t *re
 	return profile_reply(db->active[slot], backup, false);
 }
 
+static json_t *focus(struct engine *e, int slot, json_t *req)
+{
+	json_int_t stream, x, y;
+
+	if (json_object_size(req) != 5 ||
+	    json_unpack(req, "{s:I,s:I,s:I}", "stream", &stream, "x", &x, "y", &y) ||
+	    x < 0 || x > UINT16_MAX || y < 0 || y > UINT16_MAX)
+		return failure("Expected stream and integer coordinates in [0,65535]");
+	if (slot || !e->prepared || e->last.settings.slot || now_ms() - e->last_frame > 250 ||
+	    stream != e->last.settings.stream || !(e->last.flags & REDMI_AF_AUTO))
+		return failure("Rear autofocus is not active on this stream");
+	if (!++e->focus_request)
+		e->focus_request++;
+	aiq_focus_at(&e->algorithm, e->focus_request, x, y);
+	return json_pack("{s:I,s:I}", "stream", stream, "request", (json_int_t)e->focus_request);
+}
+
 static json_t *handle(struct engine *e, const char *buf, size_t size)
 {
 	json_error_t parse;
@@ -322,6 +345,8 @@ static json_t *handle(struct engine *e, const char *buf, size_t size)
 	int slot = sensor_id(json_string_value(json_object_get(req, "sensor")));
 	if (slot < 0)
 		return failure("Unknown sensor");
+	if (!strcmp(action, "focus"))
+		return focus(e, slot, req);
 	char *path = filename(e->db.folder, slot, "json");
 	char *backup = filename(e->db.folder, slot, "previous");
 	json_t *reply = path && backup ? change(e, slot, action, req, path, backup) : NULL;

@@ -94,6 +94,38 @@ def capture(addr, name, frames):
         steady = applied(original)
         check(steady["stream"] == first["stream"], "unexpected restart")
         check(steady["calibration"] == 3, "bad EEPROM AWB/LSC")
+        stream = steady["stream"]
+        if name == "gc08a3":
+            for x, y in ((-1, 0), (65536, 1), (1, False), (1.5, 10), (0, 65536)):
+                request(addr, "focus", name, reject=True, stream=stream, x=x, y=y)
+            request(addr, "focus", name, reject=True, stream=stream + 1, x=100, y=200)
+            request(addr, "focus", name, reject=True, stream=stream, x=10, y=10, code=345)
+            request(addr, "focus", other, reject=True, stream=stream, x=10, y=10)
+            older = request(addr, "focus", name, stream=stream, x=1, y=65534)
+            previous = older["request"]
+            for x, y in ((65535, 0), (32768, 32768)):
+                reply = request(addr, "focus", name, stream=stream, x=x, y=y)
+                check(reply["request"] > previous and reply["stream"] == stream, "stale AF request")
+                previous = reply["request"]
+                codes = set()
+                for _ in range(75):
+                    sample()
+                    st = request(addr, "status")["frame"]
+                    af = st["af"]
+                    check((af["request"], af["x"], af["y"]) == (previous, x, y), "wrong AF region")
+                    check(st["stream"] == stream and st["focus"] in doc["af"]["positions"],
+                          "unexpected stream or lens step")
+                    codes.add(st["focus"])
+                    if af["state"] != "searching":
+                        break
+                # A flat or obstructed lens must not require a false positive.
+                check(len(codes) >= 5 and af["state"] in ("locked", "failed"), "no AF sweep")
+                check(st["af_locked"] == (af["state"] == "locked"), "premature lock")
+                print(f"tap {x},{y} {len(codes)} lens codes, {af['state']} at {st['focus']}", flush=True)
+        else:
+            check(steady["af"]["state"] == "fixed" and not steady["af"]["request"],
+                  "AF request survived a camera switch")
+            request(addr, "focus", name, reject=True, stream=stream, x=0, y=0)
         if doc["lsc"]["source"] == "eeprom":
             check(steady["lsc"] == doc["lsc"]["ratio"], "wrong LSC")
         tag = digest(trial)
@@ -203,6 +235,7 @@ def main():
     time.sleep(1.2)
     status = request(args.socket, "status")
     check(not status["trial"] and not status["frame"], "stream remains active")
+    request(args.socket, "focus", "gc08a3", reject=True, stream=1, x=0, y=0)
     for dev in ("1a094000.camera", "15021000.isp"):
         path = Path("/sys/bus/platform/devices") / dev / "power/runtime_status"
         check(path.read_text().strip() == "suspended", f"{dev} did not power down")

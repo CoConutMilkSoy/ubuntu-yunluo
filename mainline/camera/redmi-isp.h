@@ -9,7 +9,7 @@
  * Sequence is the originating frame number, not the desired DMA address or
  * a request to run a command queue. The driver owns all routing and tiling.
  */
-#define V4L2_META_FMT_REDMI_STATS  v4l2_fourcc('R', 'M', 'S', '2')
+#define V4L2_META_FMT_REDMI_STATS  v4l2_fourcc('R', 'M', 'S', '3')
 #define V4L2_META_FMT_REDMI_PARAMS v4l2_fourcc('R', 'M', 'P', '2')
 #define REDMI_ISP_ABI 2
 #define REDMI_AE_AUTO  (1U << 0)
@@ -20,6 +20,8 @@
 #define REDMI_CAL_LSC  (1U << 1)
 #define REDMI_LSC_GRID 15
 #define REDMI_LSC_WORDS (14 * 14 * 4 * 12)
+#define REDMI_AF_COLS 16
+#define REDMI_AF_ROWS 12
 
 struct redmi_isp_settings {
 	__u32 version;
@@ -63,6 +65,14 @@ struct redmi_isp_calibration {
 	__u16 gain[REDMI_LSC_GRID * REDMI_LSC_GRID * 4]; /* Q13, native phase */
 };
 
+/* One entry per 102 x 102 pixels of the delivered image. Energy of green
+ * differences along both axes at 2 and 10 pixels. Zero on fixed-focus paths.
+ */
+struct redmi_af_window {
+	__u32 fine;
+	__u32 coarse;
+};
+
 struct redmi_isp_stats {
 	struct redmi_isp_settings settings;
 	__u32 frame;
@@ -73,9 +83,8 @@ struct redmi_isp_stats {
 	__u32 red_sum;
 	__u32 green_valid_sum; /* both greens */
 	__u32 blue_sum;
-	__u32 fine;
-	__u32 coarse;
 	__u32 histogram[16];
+	struct redmi_af_window af[REDMI_AF_ROWS][REDMI_AF_COLS];
 	struct redmi_isp_calibration calibration;
 };
 

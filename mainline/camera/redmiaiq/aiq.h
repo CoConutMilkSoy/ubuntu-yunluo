@@ -71,10 +71,12 @@ struct iq_profile {
 };
 
 struct af_state {
-	unsigned index, wait, count, best, refine[2], refinements;
-	unsigned samples;
+	unsigned index, wait, count, best, refine[2], refinements, step;
+	unsigned samples, fallback;
+	uint32_t request;
+	uint16_t x, y;
 	double scores[AF_STEPS], history[6], reference, tolerance;
-	bool locked;
+	bool returning, locked, failed;
 };
 
 struct aiq {
@@ -98,6 +100,8 @@ struct iq_profile *iq_load(const char *file, int slot, char error[IQ_ERR]);
 void iq_free(struct iq_profile *profile);
 void iq_interpolate(const struct iq_profile *iq, unsigned iso, struct redmi_isp_params *params);
 void aiq_color(struct aiq *aiq);
+void aiq_focus_at(struct aiq *aiq, uint32_t request, uint16_t x, uint16_t y);
+void aiq_autofocus(struct aiq *aiq, const struct redmi_isp_stats *stats);
 void aiq_prepare(struct aiq *aiq, const struct iq_profile *iq, const struct redmi_isp_stats *stats);
 const struct redmi_isp_params *aiq_process(struct aiq *aiq, const struct redmi_isp_stats *stats);
 bool lsc_convert(uint16_t *output, const uint16_t *grid, unsigned flip);

@@ -16,7 +16,7 @@ flags=(--sysroot="$sysroot" -std=gnu17 -O2 -Wall -Wextra -Werror -ffp-contract=o
        -Wl,--dynamic-linker=/lib/ld-linux-aarch64.so.1 -Wl,-z,relro,-z,now)
 libs=(-l:libjansson.so.4 -l:libcrypto.so.3 -l:libm.so.6)
 src=mainline/camera/redmiaiq
-common=("$src"/{iq,algorithms,color,lsc}.c)
+common=("$src"/{iq,algorithms,color,lsc,focus}.c)
 "$cc" "${flags[@]}" -o "$b/redmiaiq" "${common[@]}" "$src"/{v4l2,service}.c "${libs[@]}"
 "$cc" "${flags[@]}" -o "$b/test-redmiaiq" "${common[@]}" mainline/tests/redmiaiq.c "${libs[@]}"
 qemu-aarch64 -L "$sysroot" "$b/redmiaiq" --check --defaults "$b/iqfiles" --iq-dir "$b/iqfiles"
