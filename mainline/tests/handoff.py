@@ -217,6 +217,20 @@ def run():
                 require(refs.split() == [get(result, state, "phandle", "u") for state in states],
                         f"wrong idle states on CPU {cpu}")
             print("LK handoff: PSCI idle states and broadcast timer OK")
+            port = "/soc/i2c@11e00000/typec@60"
+            connector = port + "/connector"
+            require("vbus-supply" not in listing(result, "/soc/i2c@11e00000", "-p"),
+                    "the I2C controller must not use connector VBUS")
+            require(get(result, port, "compatible", "s") == "willsemi,wusb3801" and
+                    get(result, port, "interrupts", "u") == "26 8", "wrong Type-C controller")
+            require(get(result, connector, "try-power-role", "s") == "sink" and
+                    get(result, connector, "vbus-supply", "u") ==
+                    get(result, "/soc/i2c@11017000/charger@6a/usb-otg-vbus", "phandle", "u"),
+                    "missing protected Type-C VBUS supply")
+            require(get(result, connector + "/port/endpoint", "remote-endpoint", "u") ==
+                    get(result, "/soc/usb@11200000/port/endpoint", "phandle", "u"),
+                    "incorrect USB role switch")
+            print("LK handoff: Type-C IRQ, sink preference, role switch and protected VBUS OK")
             csi = "/soc/camera@1a094000"
             require(get(result, csi, "interrupts", "u") == "0 361 4", "wrong CAMSV4 IRQ")
             dip = "/soc/isp@15021000"

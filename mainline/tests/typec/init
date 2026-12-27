@@ -1,0 +1,111 @@
+#!/busybox sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -eu
+/busybox --install -s /bin
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t configfs configfs /sys/kernel/config
+trap 'echo "PORT_QA failed"; poweroff -f' EXIT
+insmod /regmap-i2c.ko
+insmod /typec.ko
+insmod /port-fixture.ko
+insmod /yunluo-usb-power.ko
+insmod /wusb3801.ko
+p=/sys/module/port_fixture/parameters
+tc=/sys/class/typec/port0
+udc=/sys/kernel/config/usb_gadget/check
+wait_value() {
+    for i in $(seq 1 120); do
+        if test -f "$1" && grep -Fq "$2" "$1"; then return; fi
+        usleep 50000
+    done
+    echo "Timeout $1 waiting for $2"
+    cat "$1" || :
+    exit 1
+}
+wait_value "$tc/data_role" '[device]'
+wait_value "$tc/power_role" '[sink]'
+test ! -e /sys/class/typec/port0-partner
+for mode in 0 2 4 6; do
+    echo "$mode" >"$p/cable"
+    sleep 1
+    test "$(cat "$p/boosts")" = 0
+    test "$(cat "$p/sessions")" = 0
+done
+echo "PORT_QA idle, VBUS without PG, I2C failure and stuck TEST00 OK"
+echo 3 >"$p/cable"
+wait_value "$tc/orientation" reverse
+test -e /sys/class/typec/port0-partner
+wait_value /sys/class/power_supply/usb/online 1
+echo 5 >"$p/cable"
+wait_value "$tc/orientation" normal
+test "$(cat "$p/boosts")" = 0
+echo 0 >"$p/cable"
+wait_value "$tc/orientation" unknown
+sleep 1
+echo "PORT_QA charging, CC1, CC2 and detach OK"
+
+# Present a simulated VBUS precisely after the initial role request.
+echo 7 >"$p/cable"
+wait_value "$p/sessions" 1
+wait_value "$p/role" 2
+test "$(cat "$p/boosts")" = 0
+echo "PORT_QA late external power stopped before boost OK"
+echo 0 >"$p/cable"
+rmmod wusb3801
+sleep 1
+insmod /wusb3801.ko yunluo_otg=0
+echo 1 >"$p/cable"
+sleep 1
+test "$(cat "$p/boosts")" = 0
+echo Y >/sys/module/wusb3801/parameters/yunluo_otg
+wait_value "$tc/data_role" '[host]'
+wait_value "$tc/power_role" '[source]'
+test "$(cat "$p/boosts")" = 1
+test "$(cat "$p/sessions")" = 3
+echo 0 >"$p/cable"
+wait_value "$p/role" 2
+wait_value "$tc/power_role" '[sink]'
+test "$(cat "$p/boosts")" = 1
+echo "PORT_QA disable switch, 4 pulses, restart and 5s timeout OK"
+
+rmmod wusb3801
+insmod /wusb3801.ko
+insmod /dummy_hcd.ko
+mkdir "$udc"
+cd "$udc"
+echo 0x1d6b >idVendor
+echo 0x0104 >idProduct
+mkdir configs/c.1 functions/ecm.usb0
+ln -s functions/ecm.usb0 configs/c.1/
+echo 1 >"$p/cable"
+wait_value "$tc/data_role" '[host]'
+echo dummy_udc.0 >UDC
+wait_value /sys/class/udc/dummy_udc.0/state configured
+sleep 6
+test "$(cat "$p/role")" = 1
+test "$(cat "$p/boosts")" = 2
+echo 0 >"$p/cable"
+echo '' >UDC
+wait_value "$p/role" 2
+wait_value "$tc/power_role" '[sink]'
+test ! -e /sys/class/typec/port0-partner
+echo "PORT_QA root device enumeration, held VBUS and disconnect OK"
+echo 8 >"$p/cable"
+wait_value "$tc/power_role" '[source]'
+wait_value "$tc/orientation" reverse
+test "$(cat "$p/boosts")" = 3
+echo 5 >"$p/cable"
+wait_value "$p/role" 2
+wait_value "$tc/power_role" '[sink]'
+wait_value "$tc/orientation" normal
+echo "PORT_QA stable Rd, orientation and return to external power OK"
+rmmod wusb3801
+rmmod yunluo_usb_power
+test ! -e /sys/class/power_supply/usb
+test ! -e /sys/class/typec/port0
+echo "PORT_QA complete"
+trap - EXIT
+poweroff -f

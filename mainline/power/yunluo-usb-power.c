@@ -9,7 +9,6 @@
 #include <linux/phy/phy.h>
 #include <linux/pm_wakeup.h>
 #include <linux/power_supply.h>
-#include <linux/usb.h>
 #include <linux/usb/role.h>
 #include <linux/workqueue.h>
 
@@ -41,14 +40,14 @@
 struct l83_usb {
 	struct i2c_client *client;
 	struct power_supply *psy;
+	char *consumer;
 	struct delayed_work poll;
 	int last;
 	struct i2c_client *cc;
+	struct device_node *cc_node;
 	struct device_node *controller;
-	struct notifier_block nb;
 	struct mutex lock;
 	struct mutex adc_lock;
-	struct delayed_work timeout;
 	struct gpio_desc *switch_sel;
 	struct phy *usb_phy;
 	struct wakeup_source *charger_wake;
@@ -59,14 +58,31 @@ struct l83_usb {
 	bool night, history_known, compatible, inhibited, qc11;
 	bool source_attached;
 	bool muxed;
-	bool sourcing, attached;
+	bool sourcing, retry_stop, shutdown;
 	bool awake;
 	u8 original_mode, original_boost;
 };
 
 static int l83_read_vbus(struct l83_usb *usb, int *mv);
 
-static enum power_supply_property const l83_props[] = {
+/* The CC bus is a consumer of the BQ VBUS regulator. Register the
+ * regulator first so fw_devlink can probe the *other* I2C controller.
+ * Only resolve the optional live client while holding the policy lock.
+ */
+static bool l83_cc_ready(struct l83_usb *usb)
+{
+	lockdep_assert_held(&usb->lock);
+	if (usb->cc && !device_is_registered(&usb->cc->dev)) {
+		put_device(&usb->cc->dev);
+		usb->cc = NULL;
+	}
+	if (!usb->cc)
+		usb->cc = of_find_i2c_device_by_node(usb->cc_node);
+	return usb->cc && READ_ONCE(usb->cc->dev.driver);
+}
+
+static const enum power_supply_property l83_props[] = {
+	POWER_SUPPLY_PROP_PRESENT,
 	POWER_SUPPLY_PROP_ONLINE, POWER_SUPPLY_PROP_STATUS, POWER_SUPPLY_PROP_USB_TYPE,
 	POWER_SUPPLY_PROP_VOLTAGE_NOW, POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE,
 	POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT, POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
@@ -108,6 +124,12 @@ static int l83_read(struct power_supply *psy, enum power_supply_property prop,
 		return stat;
 	type = FIELD_GET(GENMASK(7, 5), stat);
 	switch (prop) {
+	case POWER_SUPPLY_PROP_PRESENT:
+		reg = i2c_smbus_read_byte_data(usb->client, L83_BQ_REG_VBUS_VOLTAGE);
+		if (reg < 0)
+			return reg;
+		val->intval = type != L83_OTG && ((stat & 0xe4) || (reg & BIT(7)));
+		break;
 	case POWER_SUPPLY_PROP_ONLINE:
 		val->intval = type != L83_OTG && !!(stat & BIT(2));
 		break;
@@ -272,8 +294,9 @@ static int l83_restart_device_session(struct l83_usb *usb)
 
 	if (!usb->usb_phy)
 		return 0;
-	/* Returning D+/D- is not enough after the charger sampled the bus:
-	 * end the stale MUSB session and let the device PHY present again. */
+	/* End the stale MUSB session after the charger sampled D+/D-.
+	 * The peripheral PHY can now advertise the gadget again.
+	 */
 	ret = phy_set_mode(usb->usb_phy, PHY_MODE_INVALID);
 	if (ret)
 		return ret;
@@ -307,9 +330,9 @@ static int l83_detect_charger(struct l83_usb *usb)
 		ret = reg;
 		goto restore;
 	}
-	/* WUSB3801 has no PD physical layer. Match the 5.10 board flow:
-	 * route D+/D- to BQ25890, enable HVDCP and request one detection. */
-	/* Xiaomi disables MAXC/12 V and ICO for this 9 V path. */
+	/* WUSB3801 has no PD physical layer. The 5.10 board routes D+/D-
+	 * to the BQ25890 and requests HVDCP with MAXC and ICO off.
+	 */
 	reg &= ~(BIT(7) | BIT(4) | BIT(2) | L83_BQ_FORCE_DPDM);
 	reg |= L83_BQ_HVDCP_EN | L83_BQ_AUTO_DPDM;
 	ret = i2c_smbus_write_byte_data(usb->client, L83_BQ_REG_CONTROL0, reg);
@@ -321,7 +344,8 @@ static int l83_detect_charger(struct l83_usb *usb)
 		goto restore;
 	/* BC1.2 initially reports DCP; the BQ25890 upgrades to HVDCP about
 	 * two seconds after FORCE_DPDM on this board. Wait for that transition
-	 * before deciding whether D+/D- can be returned to the USB PHY. */
+	 * before deciding whether D+/D- can be returned to the USB PHY.
+	 */
 	for (i = 0; i < 36; i++) {
 		msleep(100);
 		reg = i2c_smbus_read_byte_data(usb->cc, L83_WUSB_REG_STATUS);
@@ -369,7 +393,7 @@ static void l83_charge_poll_locked(struct l83_usb *usb)
 {
 	int wusb, limit, ret;
 
-	if (usb->sourcing || !usb->cc)
+	if (usb->sourcing || !l83_cc_ready(usb))
 		return;
 	wusb = i2c_smbus_read_byte_data(usb->cc, L83_WUSB_REG_STATUS);
 	if (wusb < 0)
@@ -437,12 +461,16 @@ static void l83_charge_poll_locked(struct l83_usb *usb)
 		dev_warn_ratelimited(&usb->client->dev, "DPDM detection failed: %d\n", ret);
 }
 
+#include "otg.h"
+
 static void l83_poll(struct work_struct *work)
 {
 	struct l83_usb *usb = container_of(to_delayed_work(work), struct l83_usb, poll);
 	int stat, old_type;
 
 	mutex_lock(&usb->lock);
+	if (usb->retry_stop && !l83_stop_locked(usb))
+		usb->retry_stop = false;
 	old_type = usb->detected_type;
 	l83_charge_poll_locked(usb);
 	stat = i2c_smbus_read_byte_data(usb->client, L83_BQ_REG_STATUS);
@@ -454,8 +482,6 @@ static void l83_poll(struct work_struct *work)
 	mutex_unlock(&usb->lock);
 	queue_delayed_work(system_percpu_wq, &usb->poll, HZ / 2);
 }
-
-#include "otg.h"
 
 static int l83_init_charging(struct l83_usb *usb)
 {
@@ -503,9 +529,14 @@ static DEVICE_ATTR_RW(history_known);
 
 static ssize_t protocol_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
+	static const char * const names[] = {
+		[L83_NONE] = "none", [L83_SDP] = "sdp", [L83_CDP] = "cdp",
+		[L83_PORT_DCP] = "dcp", [L83_PORT_HVDCP] = "hvdcp",
+		[L83_FLOAT] = "float", [L83_NONSTANDARD] = "nonstandard",
+		[L83_OTG] = "otg",
+	};
 	struct l83_usb *usb = dev_get_drvdata(dev);
 	int stat, type;
-	const char *name;
 
 	type = READ_ONCE(usb->detected_type);
 	if (type < 0) {
@@ -516,17 +547,7 @@ static ssize_t protocol_show(struct device *dev, struct device_attribute *attr, 
 			return stat;
 		type = FIELD_GET(GENMASK(7, 5), stat);
 	}
-	switch (type) {
-	case L83_SDP: name = "sdp"; break;
-	case L83_CDP: name = "cdp"; break;
-	case L83_PORT_DCP: name = "dcp"; break;
-	case L83_PORT_HVDCP: name = "hvdcp"; break;
-	case L83_FLOAT: name = "float"; break;
-	case L83_NONSTANDARD: name = "nonstandard"; break;
-	case L83_OTG: name = "otg"; break;
-	default: name = "none"; break;
-	}
-	return sysfs_emit(buf, "%s\n", name);
+	return sysfs_emit(buf, "%s\n", names[type]);
 }
 static DEVICE_ATTR_RO(protocol);
 
@@ -560,10 +581,7 @@ static const struct attribute_group l83_group = { .attrs = l83_attrs };
 
 static int l83_probe(struct i2c_client *client)
 {
-	static char *consumers[] = { "battery" };
-	struct power_supply_config cfg = {
-		.supplied_to = consumers, .num_supplicants = ARRAY_SIZE(consumers),
-	};
+	struct power_supply_config cfg = {};
 	struct l83_usb *usb;
 	int id = i2c_smbus_read_byte_data(client, 0x14);
 
@@ -572,16 +590,18 @@ static int l83_probe(struct i2c_client *client)
 	/* This L83 also ships with a register-compatible 0x0c variant. */
 	if (client->addr != 0x6a || ((id & 0x38) != 0x18 && id != 0x0c))
 		return dev_err_probe(&client->dev, -ENODEV, "Unexpected charger ID %#x\n", id);
-	usb = devm_kzalloc(&client->dev, sizeof(*usb), GFP_KERNEL);
+	usb = devm_kzalloc_obj(&client->dev, *usb);
 	if (!usb)
 		return -ENOMEM;
+	usb->consumer = "battery";
+	cfg.supplied_to = &usb->consumer;
+	cfg.num_supplicants = 1;
 	usb->client = client;
 	usb->compatible = id == 0x0c;
 	usb->next_sample = jiffies;
 	usb->detected_type = -1;
 	mutex_init(&usb->lock);
 	mutex_init(&usb->adc_lock);
-	INIT_DELAYED_WORK(&usb->timeout, l83_timeout);
 	usb->last = -1;
 	cfg.drv_data = usb;
 	usb->psy = devm_power_supply_register(&client->dev, &l83_desc, &cfg);
@@ -614,14 +634,12 @@ static void l83_remove(struct i2c_client *client)
 {
 	struct l83_usb *usb = i2c_get_clientdata(client);
 
-	cancel_delayed_work_sync(&usb->poll);
+	l83_shutdown(client);
 	mutex_lock(&usb->lock);
 	l83_set_awake(usb, false);
 	l83_route_charger(usb, false);
 	mutex_unlock(&usb->lock);
 	wakeup_source_unregister(usb->charger_wake);
-	device_remove_file(&client->dev, &dev_attr_host_power);
-	device_remove_file(&client->dev, &dev_attr_port_idle);
 }
 
 static const struct of_device_id l83_match[] = {

@@ -6,6 +6,7 @@ export PATH=/yunluo/bin
 rootdev=$1
 mode=$2
 release=$3
+base=${release#7.4.0-}
 build_id=$4
 report() { printf '<5>YUNLUO_MAINLINE installed %s\n' "$*" >/dev/kmsg; }
 fail() {
@@ -31,8 +32,8 @@ check_root() {
         grep -qx ID=ubuntu /newroot/etc/os-release &&
         [ -x /newroot/usr/lib/systemd/systemd ] &&
         [ -s "/newroot/usr/lib/modules/$release/modules.dep" ] &&
-        [ -x /newroot/usr/lib/systemd/system-generators/yunluo-mainline-35 ] &&
-        [ "$(cat /newroot/usr/lib/yunluo-mainline-35/build-id)" = "$build_id" ]
+        [ -x "/newroot/usr/lib/systemd/system-generators/$base" ] &&
+        [ "$(cat "/newroot/usr/lib/$base/build-id")" = "$build_id" ]
 }
 check_root || fail identity
 umount /newroot || fail detach
@@ -45,7 +46,7 @@ report "root=ext4 rw=1 build=$build_id"
 mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /newroot/run || fail run
 mkdir -p /newroot/run/modprobe.d /newroot/run/NetworkManager/conf.d || fail config
 # Probe these devices in platform order, not concurrently from modalias uevents.
-cp /newroot/usr/lib/yunluo-mainline-35/ordered.conf /newroot/run/modprobe.d/00-yunluo-mainline.conf || fail config
+cp "/newroot/usr/lib/$base/ordered.conf" /newroot/run/modprobe.d/00-yunluo-mainline.conf || fail config
 printf '[device-yunluo-debug]\nmatch-device=mac:02:67:89:00:00:02\nmanaged=0\n' \
     >/newroot/run/NetworkManager/conf.d/99-yunluo-debug.conf || fail config
 mount -o move /dev /newroot/dev && mount -o move /sys /newroot/sys &&

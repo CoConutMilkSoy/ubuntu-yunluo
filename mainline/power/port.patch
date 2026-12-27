@@ -1,0 +1,187 @@
+--- a/drivers/usb/typec/wusb3801.c
++++ b/drivers/usb/typec/wusb3801.c
+@@ -9,0 +10 @@
++#include <linux/of.h>
+@@ -86,0 +88 @@
++	struct l83_port		*l83;
+@@ -220 +222 @@
+-static void wusb3801_hw_update(struct wusb3801 *wusb3801)
++static void wusb3801_report(struct wusb3801 *wusb3801, unsigned int status)
+@@ -224,25 +226 @@
+-	unsigned int partner_type, status;
+-	int ret;
+-
+-	ret = regmap_read(wusb3801->regmap, WUSB3801_REG_STAT, &status);
+-	if (ret) {
+-		dev_warn(dev, "Failed to read port status: %d\n", ret);
+-		status = 0;
+-	}
+-	dev_dbg(dev, "status = 0x%02x\n", status);
+-
+-	partner_type = status & WUSB3801_STAT_PARTNER;
+-
+-	if (partner_type == WUSB3801_STAT_PARTNER_SNK) {
+-		if (!wusb3801->vbus_on) {
+-			ret = regulator_enable(wusb3801->vbus_supply);
+-			if (ret)
+-				dev_warn(dev, "Failed to enable VBUS: %d\n", ret);
+-			wusb3801->vbus_on = true;
+-		}
+-	} else {
+-		if (wusb3801->vbus_on) {
+-			regulator_disable(wusb3801->vbus_supply);
+-			wusb3801->vbus_on = false;
+-		}
+-	}
++	unsigned int partner_type = status & WUSB3801_STAT_PARTNER;
+@@ -279 +257 @@
+-			if (IS_ERR(wusb3801->partner))
++			if (IS_ERR(wusb3801->partner)) {
+@@ -281,0 +260,3 @@
++				wusb3801->partner = NULL;
++				return;
++			}
+@@ -299,0 +281,38 @@
++#include "wusb3801-yunluo.h"
++
++static void wusb3801_hw_update(struct wusb3801 *wusb3801)
++{
++	struct device *dev = wusb3801->dev;
++	unsigned int partner_type, status;
++	int ret;
++
++	if (wusb3801->l83) {
++		mod_delayed_work(system_freezable_wq, &wusb3801->l83->work, 0);
++		return;
++	}
++	ret = regmap_read(wusb3801->regmap, WUSB3801_REG_STAT, &status);
++	if (ret) {
++		dev_warn(dev, "Failed to read port status: %d\n", ret);
++		status = 0;
++	}
++	dev_dbg(dev, "status = 0x%02x\n", status);
++
++	partner_type = status & WUSB3801_STAT_PARTNER;
++
++	if (partner_type == WUSB3801_STAT_PARTNER_SNK) {
++		if (!wusb3801->vbus_on) {
++			ret = regulator_enable(wusb3801->vbus_supply);
++			if (ret)
++				dev_warn(dev, "Failed to enable VBUS: %d\n", ret);
++			wusb3801->vbus_on = true;
++		}
++	} else {
++		if (wusb3801->vbus_on) {
++			regulator_disable(wusb3801->vbus_supply);
++			wusb3801->vbus_on = false;
++		}
++	}
++
++	wusb3801_report(wusb3801, status);
++}
++
+@@ -342,4 +360,0 @@
+-	wusb3801->vbus_supply = devm_regulator_get(dev, "vbus");
+-	if (IS_ERR(wusb3801->vbus_supply))
+-		return PTR_ERR(wusb3801->vbus_supply);
+-
+@@ -362,0 +378,12 @@
++
++	if (of_machine_is_compatible("xiaomi,yunluo")) {
++		ret = l83_setup(wusb3801, connector);
++		if (ret)
++			goto err_put_connector;
++	} else {
++		wusb3801->vbus_supply = devm_regulator_get(dev, "vbus");
++		if (IS_ERR(wusb3801->vbus_supply)) {
++			ret = PTR_ERR(wusb3801->vbus_supply);
++			goto err_put_connector;
++		}
++	}
+@@ -374 +401,4 @@
+-	wusb3801->cap.ops		= &wusb3801_typec_ops;
++	if (wusb3801->l83)
++		wusb3801->cap.usb_capability = USB_CAPABILITY_USB2;
++	else
++		wusb3801->cap.ops = &wusb3801_typec_ops;
+@@ -382,2 +412,3 @@
+-	/* Initialize the port attributes from the hardware state. */
+-	wusb3801_hw_update(wusb3801);
++	/* Defer the L83 scan until the IRQ and root-hub notifier are armed. */
++	if (!wusb3801->l83)
++		wusb3801_hw_update(wusb3801);
+@@ -386 +417,2 @@
+-				   IRQF_ONESHOT, dev_name(dev), wusb3801);
++				   IRQF_ONESHOT | (wusb3801->l83 ? IRQF_NO_AUTOEN : 0),
++				   dev_name(dev), wusb3801);
+@@ -389,0 +422,5 @@
++	if (wusb3801->l83) {
++		usb_register_notify(&wusb3801->l83->notifier);
++		enable_irq(client->irq);
++		wusb3801_hw_update(wusb3801);
++	}
+@@ -406,0 +444 @@
++	l83_quiesce(wusb3801->l83);
+@@ -413,0 +452,10 @@
++}
++
++static void wusb3801_shutdown(struct i2c_client *client)
++{
++	struct wusb3801 *chip = i2c_get_clientdata(client);
++
++	if (chip->l83) {
++		disable_irq(client->irq);
++		l83_quiesce(chip->l83);
++	}
+@@ -424,0 +473 @@
++	.shutdown	= wusb3801_shutdown,
+--- a/drivers/usb/musb/mediatek.c
++++ b/drivers/usb/musb/mediatek.c
+@@ -130,0 +131,12 @@
++	/* Do not tear down configfs or its Ethernet interface on a role
++	 * change. Quiesce D+ before host mode and reassert it only once
++	 * the PHY and controller are back in peripheral mode.
++	 */
++	if (role == USB_ROLE_HOST && glue->role == USB_ROLE_DEVICE) {
++		if (!musb->gadget_driver)
++			return -EAGAIN;
++		ret = usb_gadget_deactivate(&musb->g);
++		if (ret)
++			return ret;
++		flush_delayed_work(&musb->gadget_work);
++	}
+@@ -153 +165,6 @@
+-	return mtk_otg_switch_set(glue, role);
++	ret = mtk_otg_switch_set(glue, role);
++	if (!ret && role == USB_ROLE_DEVICE && musb->g.deactivated) {
++		msleep(500);
++		ret = usb_gadget_activate(&musb->g);
++	}
++	return ret;
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1205,0 +1206,9 @@
++config CHARGER_YUNLUO
++	tristate "Xiaomi Redmi Pad BQ2589x charger and VBUS supply"
++	depends on I2C && OF && USB_ROLE_SWITCH && REGULATOR && GPIOLIB && GENERIC_PHY
++	help
++	  Register the USB power supply and protected VBUS boost regulator
++	  with the L83 board routing, fuel-gauge limits and charging policy.
++	  The paired WUSB3801 Type-C controller requests VBUS only after
++	  checking both the connector and the USB controller's data role.
++
+--- a/drivers/power/supply/Makefile
++++ b/drivers/power/supply/Makefile
+@@ -137,0 +138 @@
++obj-$(CONFIG_CHARGER_YUNLUO)	+= yunluo/yunluo-usb-power.o
+--- a/drivers/i2c/busses/i2c-mt65xx.c
++++ b/drivers/i2c/busses/i2c-mt65xx.c
+@@ -1430 +1430,7 @@
+-	i2c->adap.bus_regulator = devm_regulator_get_optional(&pdev->dev, "vbus");
++	/* A Type-C controller on this bus has a connector vbus-supply.
++	 * Recursive regulator lookup would use OTG boost for every I2C
++	 * transfer, including reads that decide whether boost is safe.
++	 */
++	if (!of_device_is_compatible(pdev->dev.of_node, "mediatek,mt6789-i2c") ||
++	    of_property_present(pdev->dev.of_node, "vbus-supply"))
++		i2c->adap.bus_regulator = devm_regulator_get_optional(&pdev->dev, "vbus");

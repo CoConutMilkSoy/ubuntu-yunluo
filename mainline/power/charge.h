@@ -198,7 +198,7 @@ static void l83_monitor(struct l83_usb *usb, int stat)
 		goto stop;
 	if (!(stat & BIT(2)))
 		return;
-	if (!usb->source_attached || usb->detected_type < 0)
+	if (!usb->source_attached || usb->detected_type < 0 || !l83_cc_ready(usb))
 		goto stop;
 	if (time_before(jiffies, usb->next_sample))
 		return;

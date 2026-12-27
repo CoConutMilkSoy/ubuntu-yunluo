@@ -18,7 +18,7 @@ ABI 为小端 32 位字段和定长表。驱动在入队时复制并校验参数
 
 ## IQ 文件
 
-出厂配置位于 `/usr/lib/yunluo-mainline-35/camera/iqfiles/`。本机覆盖位于 `/var/lib/redmiaiq/iqfiles/`，由 systemd 的 StateDirectory 管理。文件名分别为 `gc08a3.json` 和 `hi846.json`。每次开流和服务 reload 都检查本地覆盖。文件缺失时使用出厂配置，校验失败时保留上次可用配置并在状态中给出原因。
+出厂配置位于与当前内核版本对应的 `/usr/lib/yunluo-mainline-*/camera/iqfiles/`。本机覆盖位于 `/var/lib/redmiaiq/iqfiles/`，由 systemd 的 StateDirectory 管理。文件名分别为 `gc08a3.json` 和 `hi846.json`。每次开流和服务 reload 都检查本地覆盖。文件缺失时使用出厂配置，校验失败时保留上次可用配置并在状态中给出原因。
 
 - AE 使用原厂 50 Hz 曝光表、亮度目标和 BV 上界。行内依次为微秒、Q10 模拟增益、Q10 数字增益。Linux 按 RAW 实测亮度选择曝光档位，逐帧限速。
 - AWB 使用六组原厂增益和色温轴。EEPROM 的单机与标准模组四通道校准通过校验后启用。根据测量值计算光源位置并平滑过渡。中间光源的色温按原厂旋转坐标和相邻色温倒数插值估算。
@@ -30,7 +30,8 @@ ABI 为小端 32 位字段和定长表。驱动在入队时复制并校验参数
 桌面用户通过 `video` 组访问本地 Unix `SOCK_SEQPACKET` 接口。命令行一次读入一条 JSON 请求。示例在平板执行。
 
 ```sh
-cd /usr/lib/yunluo-mainline-35/camera
+release=$(uname -r)
+cd "/usr/lib/${release#7.4.0-}/camera"
 ./redmiaiq --validate <iqfiles/gc08a3.json
 echo '{"action":"status"}' | ./redmiaiq --request
 echo '{"action":"read","sensor":"hi846"}' | ./redmiaiq --request
@@ -58,7 +59,8 @@ python3 -I drivers/yun_camera/test-pipewire.py
     set -e
     sudo systemctl stop yunluo-mainline-camera
     trap 'sudo systemctl start yunluo-mainline-camera' EXIT
-    python3 -I mainline/tests/camera.py --isolated /usr/lib/yunluo-mainline-35/camera/redmiaiq
+    release=$(uname -r)
+    python3 -I mainline/tests/camera.py --isolated "/usr/lib/${release#7.4.0-}/camera/redmiaiq"
 )
 ```
 

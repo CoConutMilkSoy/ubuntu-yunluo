@@ -14,6 +14,12 @@
 	dr_mode = "otg";
 	usb-role-switch;
 	role-switch-default-mode = "peripheral";
+
+	port {
+		musb_role: endpoint {
+			remote-endpoint = <&typec_role>;
+		};
+	};
 };
 
 / {
@@ -34,8 +40,28 @@
 			#address-cells = <1>;
 			#size-cells = <0>;
 			typec: typec@60 {
-				compatible = "will,wusb3801";
+				compatible = "willsemi,wusb3801";
 				reg = <0x60>;
+				interrupt-parent = <&pio>;
+				interrupts = <26 IRQ_TYPE_LEVEL_LOW>;
+				power-supplies = <&bq25890>;
+
+				connector {
+					compatible = "usb-c-connector";
+					label = "USB-C";
+					vbus-supply = <&otg_vbus>;
+					power-role = "dual";
+					try-power-role = "sink";
+					data-role = "dual";
+					typec-power-opmode = "default";
+					pd-disable;
+
+					port {
+						typec_role: endpoint {
+							remote-endpoint = <&musb_role>;
+						};
+					};
+				};
 			};
 		};
 	};
@@ -44,6 +70,12 @@
 &bq25890 {
 	xiaomi,typec = <&typec>;
 	xiaomi,musb = <&musb>;
+
+	otg_vbus: usb-otg-vbus {
+		regulator-name = "usb-otg-vbus";
+		regulator-min-microvolt = <4998000>;
+		regulator-max-microvolt = <4998000>;
+	};
 };
 
 #include "mt6789-yunluo-audio.dtsi"

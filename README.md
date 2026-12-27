@@ -18,7 +18,7 @@
 | `mainline/ubuntu/yunluo-display.c` | L83 面板、MT6789 硬件翻页与 DMA-BUF 扫描输出 |
 | `mainline/motion/` | Bosch BMA4xy 加速度计 SPI 和 IIO 驱动 |
 | `mainline/audio/` | 内置扬声器和麦克风的驱动补丁与构建脚本 |
-| `mainline/power/` | 5.10 电量计移植、充电状态、USB-C 检测和 OTG 供电 |
+| `mainline/power/` | MT6366 电量计、充电策略、WUSB3801 Type-C 和 OTG 稳压器 |
 | `mainline/tools/gpu_monitor.sh` | Panfrost 占用率、频率和温度监测 |
 | `build/mainline/ubuntu/installed/` | 持久版 boot 镜像、系统驱动包和校验清单 |
 | `mainline/wifi/` | MT6789 WMT、Gen4m Wi-Fi、MT6631 蓝牙 HCI 驱动及 NVDATA 校准读取 |
@@ -80,6 +80,7 @@ git lfs pull --include='runtime/base/ubuntu-26.04-gnome50-arm64.tar.zst'
 - [x] 磁吸盖锁屏、背光联动和开盖亮屏
 - [x] 加速度计、GNOME 自动旋转和触摸映射
 - [x] USB 主机、外设供电、充电、9 V 快充握手与 USB 网卡自动切换
+- [x] 内核 Type-C、USB 角色开关和受保护的 VBUS 稳压器
 - [x] 内置扬声器和双麦克风录音
 - [x] 实体音量加减键和 GNOME 音量调节
 - [x] 前后摄像头硬件 ISP 和 GNOME 相机切换

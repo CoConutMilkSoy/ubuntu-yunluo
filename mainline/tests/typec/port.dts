@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+/plugin/;
+
+&{/} {
+	compatible = "linux,dummy-virt", "xiaomi,yunluo";
+
+	test_role: port-test {
+		compatible = "test,yunluo-port";
+		usb-role-switch;
+		port {
+			usb_ep: endpoint {
+				remote-endpoint = <&cc_ep>;
+			};
+		};
+
+		i2c-bus {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			bq: charger@6a {
+				compatible = "xiaomi,yunluo-bq25890-monitor";
+				reg = <0x6a>;
+				xiaomi,typec = <&tcpc>;
+				xiaomi,musb = <&test_role>;
+
+				boost: usb-otg-vbus {
+					regulator-name = "usb-otg-vbus";
+					regulator-min-microvolt = <4998000>;
+					regulator-max-microvolt = <4998000>;
+				};
+			};
+
+			tcpc: typec@60 {
+				compatible = "willsemi,wusb3801";
+				reg = <0x60>;
+				interrupts = <0 168 4>;
+				power-supplies = <&bq>;
+
+				connector {
+					compatible = "usb-c-connector";
+					label = "USB-C";
+					vbus-supply = <&boost>;
+					power-role = "dual";
+					try-power-role = "sink";
+					data-role = "dual";
+					typec-power-opmode = "default";
+					pd-disable;
+					port {
+						cc_ep: endpoint {
+							remote-endpoint = <&usb_ep>;
+						};
+					};
+				};
+			};
+		};
+	};
+};

@@ -5,6 +5,6 @@ Before=gdm.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/lib/yunluo-mainline-35/platform
+ExecStart=/usr/lib/@BASE@/platform
 RemainAfterExit=yes
 TimeoutStartSec=45

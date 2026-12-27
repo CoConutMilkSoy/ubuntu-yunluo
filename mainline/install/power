@@ -5,7 +5,6 @@ set -eu
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 modprobe mt6359-auxadc
 modprobe rtc-mt6397
-modprobe yunluo-typec
 modprobe yunluo-usb-power
 test -e /sys/class/power_supply/usb/online
 test -L /sys/bus/platform/devices/mt6358-rtc/driver
@@ -13,3 +12,12 @@ test -L /sys/bus/platform/devices/mt6359-auxadc/driver
 test -d /sys/bus/platform/devices/mt6358-gauge
 modprobe mt6358_battery
 test -e /sys/class/power_supply/battery/voltage_now
+otg=1
+if test -e /etc/yunluo-otg.disabled; then otg=0; fi
+modprobe wusb3801 yunluo_otg="$otg"
+for i in $(seq 1 50); do
+    if test -d /sys/class/typec/port0; then exit 0; fi
+    sleep 0.1
+done
+echo 'WUSB3801 did not register a USB-C port' >&2
+exit 1

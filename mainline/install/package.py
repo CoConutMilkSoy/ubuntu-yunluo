@@ -13,7 +13,8 @@ ROOT = HERE.parents[1]
 UBUNTU = HERE.parent / "ubuntu"
 OUT = ROOT / "build/mainline/ubuntu"
 OBJ = OUT / "linux"
-RELEASE = "7.4.0-yunluo-mainline-35"
+BASE = "yunluo-mainline-" + (HERE / "revision").read_text().strip()
+RELEASE = "7.4.0-" + BASE
 
 
 def sha(p):
@@ -44,7 +45,7 @@ def package(dest, build_id):
         lib.mkdir(parents=True)
         (root / "lib").symlink_to("usr/lib")
         modules = lib / "modules" / RELEASE
-        base = lib / "yunluo-mainline-35"
+        base = lib / BASE
         base.mkdir()
         assert (OBJ / "include/config/kernel.release").read_text().strip() == RELEASE
         order = (OBJ / "modules.order").read_text().splitlines()
@@ -61,8 +62,7 @@ def package(dest, build_id):
             ko = name + ".ko"
             folder = OUT / "guard" if name == "yun_guard" else OUT.parent / "radio"
             install_file(folder / ko, modules / "extra" / ko)
-        for name in ("mt6358_battery.ko", "yunluo-usb-power.ko", "yunluo-typec.ko"):
-            install_file(OUT.parent / "power" / name, modules / "extra" / name)
+        install_file(OUT.parent / "power/mt6358_battery.ko", modules / "extra/mt6358_battery.ko")
         install_file(OUT / "motion/yunluo-bma4xy.ko", modules / "extra/yunluo-bma4xy.ko")
         camera = OUT / "camera"
         install_file(camera / "redmiaiq", base / "camera/redmiaiq", 0o755)
@@ -81,7 +81,7 @@ def package(dest, build_id):
         for name in ("mt6789-isp6s", "videobuf2-dma-contig", "mtk_iommu", "mtk-smi",
                      "yunluo-bma4xy", "mt6779-keypad", "mtk-pmic-keys", "panfrost", "mtk-pmic-wrap", "yun_guard", "wlan_drv_gen4m_6789",
                      "mt6631-stp", "mediatek", "novatek-nt36523", "mt6358_battery",
-                     "yunluo-usb-power", "yunluo-typec", "mt6359-auxadc", "rtc-mt6397",
+                     "yunluo-usb-power", "wusb3801", "mt6359-auxadc", "rtc-mt6397",
                      "snd-soc-mt6366", "snd-soc-mt6789-afe", "snd-soc-sipa", "mt6789-mt6366"):
             subprocess.run(["modprobe", "-d", root, "-S", RELEASE, "--show-depends", name],
                            check=True, stdout=subprocess.DEVNULL)
@@ -89,17 +89,19 @@ def package(dest, build_id):
             install_file(HERE.parent / "wifi/regdb" / f, lib / "firmware" / RELEASE / f)
         for fw in radio_firmware():
             install_file(fw, lib / "firmware" / RELEASE / fw.name)
-        for f in ("platform", "radio", "bluetooth", "power", "otg", "audio"):
+        for f in ("platform", "radio", "bluetooth", "power", "audio"):
             install_file(HERE / f, base / f, 0o755)
         install_file(HERE.parent / "wifi/nvdata", base / "nvdata", 0o755)
         install_file(HERE / "charge-cycles.py", base / "charge-cycles.py")
         install_file(HERE / "session-display.py", base / "session-display.py")
         install_file(UBUNTU / "lid-backlight.py", base / "lid-backlight.py")
-        install_file(HERE / "generator", lib / "systemd/system-generators/yunluo-mainline-35", 0o755)
+        install_file(HERE / "generator", lib / "systemd/system-generators" / BASE, 0o755)
         install_file(HERE / "shell.conf",
                      lib / "systemd/user/org.gnome.Shell@.service.d/101-yunluo-redraw.conf")
         for unit in (HERE / "units").glob("*.service"):
-            install_file(unit, base / "units" / unit.name)
+            dest_unit = base / "units" / unit.name
+            dest_unit.parent.mkdir(exist_ok=True)
+            dest_unit.write_text(unit.read_text().replace("@BASE@", BASE))
         usb = (UBUNTU / "usb-debug").read_text().split("step=sshd\n")[0]
         assert "report network" in usb and "insmod /usr/lib/yunluo-mainline-test/mediatek.ko" in usb
         usb = usb.replace("insmod /usr/lib/yunluo-mainline-test/mediatek.ko", "modprobe mediatek")
@@ -108,7 +110,7 @@ def package(dest, build_id):
         (base / "usb").chmod(0o755)
         ordered = ("mtk-pmic-wrap mt6397 mt6358-regulator mediatek mediatek-cpufreq-hw "
                    "lvts_thermal panfrost ktz8866 i2c-mt65xx btif_drv wmt_drv "
-                   "wlan_drv_gen4m_6789 mt6631_stp mt6358_battery yunluo-usb-power "
+                   "wlan_drv_gen4m_6789 mt6631_stp mt6358_battery yunluo-usb-power wusb3801 "
                    "mt6359-auxadc rtc-mt6397 mt635x-efuse snd-soc-mt6366 "
                    "snd-soc-mt6789-afe snd-soc-sipa mt6789-mt6366 mtk-sp-spk-amp "
                    "mtk-afe-external mt6789-isp6s").split()

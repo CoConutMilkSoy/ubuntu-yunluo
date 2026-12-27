@@ -35,10 +35,12 @@ if [[ $1 == ubuntu || $1 == ubuntu-test || $1 == ubuntu-dev || $1 == ubuntu-inst
     config="$out/merged.config"
     if [[ $1 == ubuntu-install ]]; then
         export YUNLUO_INSTALLED=1
+        read -r revision <mainline/install/revision
+        [[ $revision =~ ^[1-9][0-9]*$ ]] || exit 2
         profile+=(--installed)
         dtb=mt6789-xiaomi-yunluo-installed.dtb
         sed -i -e '/^# CONFIG_SWAP is not set$/d' -e '/^CONFIG_USB_MUSB_GADGET=y$/d' \
-            -e 's/^CONFIG_LOCALVERSION="-yunluo-mainline"$/CONFIG_LOCALVERSION="-yunluo-mainline-35"/' "$config"
+            -e 's/^CONFIG_LOCALVERSION="-yunluo-mainline"$/CONFIG_LOCALVERSION="-yunluo-mainline-'"$revision"'"/' "$config"
         cat mainline/install/system.config >> "$config"
     fi
 fi
@@ -75,7 +77,7 @@ if [[ $1 == dtbs ]]; then exit 0; fi
 "${kmake[@]}" Image.gz
 release=$(cat "$obj/include/config/kernel.release")
 expected=7.4.0-yunluo-mainline
-if [[ $1 == ubuntu-install ]]; then expected+=-35; fi
+if [[ $1 == ubuntu-install ]]; then expected+="-$revision"; fi
 [[ $release == "$expected" ]] || { echo "Unexpected release $release" >&2; exit 1; }
 cmp "$obj/arch/arm64/kernel/yunluo.dtb" "$images/$dtb"
 gzip -t "$obj/arch/arm64/boot/Image.gz"
@@ -126,6 +128,7 @@ if [[ $1 == ubuntu-test || $1 == ubuntu-dev || $1 == ubuntu-install ]]; then
     mainline/ubuntu/qemu-disk.sh
     if [[ $1 == ubuntu-install ]]; then
         python3 mainline/tests/installed.py
+        python3 mainline/tests/typec/check.py
     else
         python3 mainline/tests/ubuntu.py
     fi

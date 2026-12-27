@@ -3,8 +3,9 @@
 # Install versioned kernel files and update the matching yunluo settings package.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-release=7.4.0-yunluo-mainline-35
 [[ $EUID == 0 && $# == 1 ]] || { echo 'Usage: sudo ./deploy /path/to/installed'; exit 2; }
+exec 9>/run/yunluo-deploy.lock
+flock -n 9 || { echo 'Another yunluo deployment is running' >&2; exit 1; }
 cd "$1"
 [[ $(uname -r) == 5.10.243-yunluo-1 || $(uname -r) =~ ^7\.4\.0-yunluo-mainline(-[0-9]+)?$ ]]
 [[ $(findmnt -n -o FSTYPE /) == ext4 ]]
@@ -21,22 +22,28 @@ id=$(cat build-id)
 stage=$(mktemp -d /usr/lib/.yunluo-install.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 tar -xf yunluo-mainline-root.tar --no-same-owner -C "$stage"
-(cd "$stage" && sha256sum --quiet --strict -c usr/lib/yunluo-mainline-35/SHA256SUMS)
-cmp build-id "$stage/usr/lib/yunluo-mainline-35/build-id"
+versions=("$stage"/usr/lib/modules/*)
+[[ ${#versions[@]} == 1 && -d ${versions[0]} ]]
+release=${versions[0]##*/}
+[[ $release =~ ^7\.4\.0-yunluo-mainline-[1-9][0-9]*$ ]]
+base=${release#7.4.0-}
+(cd "$stage" && sha256sum --quiet --strict -c "usr/lib/$base/SHA256SUMS")
+cmp build-id "$stage/usr/lib/$base/build-id"
 install -d -m755 /usr/lib/systemd/user/org.gnome.Shell@.service.d
 paths=(usr/lib/systemd/user/org.gnome.Shell@.service.d/101-yunluo-redraw.conf
-       "usr/lib/modules/$release" "usr/lib/firmware/$release" usr/lib/yunluo-mainline-35
+       "usr/lib/modules/$release" "usr/lib/firmware/$release" "usr/lib/$base"
        "boot/config-$release" "boot/System.map-$release" "boot/vmlinuz-$release"
-       "boot/yunluo-$release.dtb" usr/lib/systemd/system-generators/yunluo-mainline-35)
+       "boot/yunluo-$release.dtb" "usr/lib/systemd/system-generators/$base")
+pending=()
 for path in "${paths[@]}"; do
     [[ -e $stage/$path && -d /${path%/*} ]]
     if [[ -e /$path || -L /$path ]]; then
-        if [[ -f /$path && -f $stage/$path ]] && cmp -s "$stage/$path" "/$path"; then
-            rm -f -- "$stage/$path"
-        else
+        if [[ -L /$path ]] || ! diff -qr --no-dereference "$stage/$path" "/$path" >/dev/null; then
             echo "Existing /$path differs, refusing to overwrite it" >&2
             exit 1
         fi
+    else
+        pending+=("$path")
     fi
 done
 [[ $(stat -c %d /boot) == "$(stat -c %d "$stage")" ]]
@@ -48,11 +55,11 @@ case $(dpkg-query -W -f='${Version}' gnome-control-center) in
     *) echo "Keeping locally installed GNOME Control Center" ;;
 esac
 # The generator is published last and only activates on the installed 7.4 image.
-for path in "${paths[@]}"; do
-    [[ -e $stage/$path ]] && mv -T "$stage/$path" "/$path"
+for path in "${pending[@]}"; do
+    mv -T "$stage/$path" "/$path"
 done
-(cd / && sha256sum --quiet --strict -c /usr/lib/yunluo-mainline-35/SHA256SUMS)
-for name in mt6789-isp6s videobuf2-dma-contig mtk_iommu mtk-smi yunluo-bma4xy mt6779-keypad mtk-pmic-keys mediatek panfrost yun_guard wlan_drv_gen4m_6789 mt6631-stp; do
+(cd / && sha256sum --quiet --strict -c "/usr/lib/$base/SHA256SUMS")
+for name in mt6789-isp6s videobuf2-dma-contig mtk_iommu mtk-smi yunluo-bma4xy mt6779-keypad mtk-pmic-keys mediatek panfrost yun_guard wlan_drv_gen4m_6789 mt6631-stp wusb3801 yunluo-usb-power; do
     modprobe -S "$release" --show-depends "$name" >/dev/null
 done
 sync

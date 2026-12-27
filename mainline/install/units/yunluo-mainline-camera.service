@@ -5,7 +5,7 @@ After=yunluo-mainline-platform.service
 ConditionPathExists=/sys/firmware/devicetree/base/soc/camera@1a094000
 
 [Service]
-WorkingDirectory=/usr/lib/yunluo-mainline-35/camera
+WorkingDirectory=/usr/lib/@BASE@/camera
 DynamicUser=yes
 User=redmiaiq
 Group=video
@@ -14,7 +14,7 @@ StateDirectoryMode=0750
 RuntimeDirectory=redmiaiq
 RuntimeDirectoryMode=0750
 ExecStartPre=+/usr/sbin/modprobe mt6789-isp6s
-ExecStart=/usr/lib/yunluo-mainline-35/camera/redmiaiq
+ExecStart=/usr/lib/@BASE@/camera/redmiaiq
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=2

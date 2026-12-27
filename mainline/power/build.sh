@@ -10,6 +10,8 @@ rev=d92da041e3ad824c273877abeeeb07c145c37d02
 mkdir -p "$x"
 cc -std=c11 -Wall -Wextra -Werror mainline/tests/charge.c -o "$x/test-charge"
 "$x/test-charge"
+cc -std=c11 -Wall -Wextra -Werror mainline/tests/typec.c -o "$x/test-typec"
+"$x/test-typec"
 while read -r hash file; do
     if [[ -f kernel/vic/drivers/power/supply/$file ]]; then
         cp "kernel/vic/drivers/power/supply/$file" "$x/$file"
@@ -27,5 +29,5 @@ patch -s --batch --fuzz=0 "$x/mtk_battery_algo.c" <patches/kernel-gauge-eoc.diff
 patch -s --batch --fuzz=0 -p1 -d "$x" <mainline/power/linux74.patch
 patch -s --batch --fuzz=0 -p1 -d "$x" <mainline/power/charge-gauge.patch
 python3 mainline/tests/gauge-ui.py "$x/mtk_battery_algo.c"
-cp mainline/power/{Makefile,yunluo-usb-power.c,yunluo-typec.c,otg.h,charge.h,l83-policy.h} "$x/"
+cp mainline/power/Makefile "$x/"
 make -s -j"${JOBS:-3}" -C kernel/linux-7.4 O="$b" M="$x" modules

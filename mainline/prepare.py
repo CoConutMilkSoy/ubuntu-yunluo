@@ -17,6 +17,9 @@ UBUNTU = HERE / "ubuntu"
 # Earlier managed trees lack backups for newly added driver hooks. Import
 # them only if they match the pinned upstream source.
 PLATFORM_HOOKS = {
+    "drivers/usb/typec/wusb3801.c": "db1a846b785b0ebf3f40e30a933e08fdbfde325ded7c7e770a609a516bdc66d0",
+    "drivers/power/supply/Kconfig": "416f7243500f0c7375d0856398601e1efdf34b8568392c88c75f62f955e5a0b2",
+    "drivers/power/supply/Makefile": "c9c2fa9cfa4a27e60476fab2410252b50099035e567e02698e9a90b3aa3608b8",
     "drivers/media/platform/mediatek/Kconfig": "cb182c3514e52f4d8c3d3bdef9144654762d851fe1b37123b7e3aa6798f2136b",
     "drivers/media/platform/mediatek/Makefile": "518a7344a9f68a3ac0382af9ece4e3fd637f6091802aa6bc39d3ce0fac98d2dd",
     "include/net/bluetooth/hci.h": "556b6549f5662b74961699b890eb7066e6e9c8512d073b7a52ef5e7af8b58a9d",
@@ -123,13 +126,20 @@ def prepare(ubuntu, installed=False):
             patches.extend([UBUNTU / "platform.patch", UBUNTU / "gpu-time.patch",
                             HERE / "wifi/hci.patch"])
         if installed:
-            patches.append(HERE / "camera/media.patch")
+            patches.extend([HERE / "camera/media.patch", HERE / "power/port.patch"])
         for patch in patches:
             subprocess.run(["patch", "-s", "--batch", "--fuzz=0", "-p1", "-d", staging,
                             "-i", patch], check=True)
         for name in HOOKS:
             update(Path(staging) / name, KERNEL / name)
         if installed:
+            power = HERE / "power"
+            target = KERNEL / "drivers/power/supply/yunluo"
+            target.mkdir(exist_ok=True)
+            for name in ("yunluo-usb-power.c", "otg.h", "charge.h", "l83-policy.h", "l83-port.h"):
+                update(power / name, target / name)
+            for name in ("l83-port.h", "wusb3801-yunluo.h"):
+                update(power / name, KERNEL / "drivers/usb/typec" / name)
             camera = HERE / "camera"
             target = KERNEL / "drivers/media/platform/mediatek/yunluo"
             target.mkdir(exist_ok=True)

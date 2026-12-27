@@ -10,6 +10,7 @@ from boot import INITRD
 from handoff import BOARD, OUT, require, put
 from ubuntu import DISK, QEMU, prepare
 
+BASE = "yunluo-mainline-" + (Path(__file__).resolve().parents[1] / "install/revision").read_text().strip()
 IMAGE = BOARD.parent / "yunluo-ubuntu-installed.img"
 PACKAGE = BOARD.parent / "yunluo-mainline-root.tar"
 ID = (BOARD.parent / "build-id").read_text().strip()
@@ -44,30 +45,38 @@ test "$(cat /proc/1/comm)" = systemd
 systemctl -q is-active systemd-remount-fs.service
 test "$(findmnt -n -o FSTYPE /)" = ext4
 test "$(findmnt -n -o SOURCE /)" = /dev/vda1
-test "$(uname -r)" = 7.4.0-yunluo-mainline-35
-test -x /usr/lib/yunluo-mainline-35/nvdata
-test -s /usr/lib/firmware/7.4.0-yunluo-mainline-35/txpowerctrl.cfg
-test ! -e /usr/lib/yunluo-mainline-35/bt_bridge_syncfix.py
-test ! -e /usr/lib/yunluo-mainline-35/wmt_launcher.py
+test "$(uname -r)" = 7.4.0-@BASE@
+test -x /usr/lib/@BASE@/nvdata
+test -s /usr/lib/firmware/7.4.0-@BASE@/txpowerctrl.cfg
+test ! -e /usr/lib/@BASE@/bt_bridge_syncfix.py
+test ! -e /usr/lib/@BASE@/wmt_launcher.py
+test ! -e /usr/lib/@BASE@/otg
+test ! -e /usr/lib/@BASE@/units/yunluo-mainline-otg.service
+for module in wusb3801 yunluo-usb-power; do
+    modprobe --show-depends "$module" >/dev/null
+    modinfo -n "$module" | grep -q '/kernel/drivers/'
+done
 command -v debugfs >/dev/null
 cd /
-sha256sum --quiet -c /usr/lib/yunluo-mainline-35/SHA256SUMS
-camera=/usr/lib/yunluo-mainline-35/camera
+sha256sum --quiet -c /usr/lib/@BASE@/SHA256SUMS
+camera=/usr/lib/@BASE@/camera
 test ! -e "$camera/worker.py"
+if grep -q '@[A-Z]*@' /usr/lib/@BASE@/units/*.service; then exit 1; fi
+grep -qx 'ExecStart=/usr/lib/@BASE@/camera/redmiaiq' /usr/lib/@BASE@/units/yunluo-mainline-camera.service
 "$camera/redmiaiq" --check --defaults "$camera/iqfiles" --iq-dir "$camera/iqfiles"
 for module in wlan_drv_gen4m_6789 mt6631-stp mt6789-isp6s videobuf2-dma-contig mtk_iommu mtk-smi yunluo-bma4xy mt6779-keypad mtk-pmic-keys mt6789-mt6366; do
     modprobe --show-depends "$module" >/dev/null
 done
 test ! -e /run/systemd/generator.early/yunluo-mainline-platform.service
 if test -f /var/lib/test-yunluo-persistence; then
-    cmp /var/lib/test-yunluo-persistence /usr/lib/yunluo-mainline-35/build-id
+    cmp /var/lib/test-yunluo-persistence /usr/lib/@BASE@/build-id
     echo 'YUNLUO_QA readback-ok'
 else
-    cp /usr/lib/yunluo-mainline-35/build-id /var/lib/test-yunluo-persistence
+    cp /usr/lib/@BASE@/build-id /var/lib/test-yunluo-persistence
     sync
     echo 'YUNLUO_QA written'
 fi
-"""
+""".replace("@BASE@", BASE)
 UNIT = """[Unit]
 Description=Verify persistent root
 SuccessAction=poweroff
