@@ -48,6 +48,11 @@ systemctl -q is-active systemd-remount-fs.service
 test "$(findmnt -n -o FSTYPE /)" = ext4
 test "$(findmnt -n -o SOURCE /)" = /dev/vda1
 test "$(uname -r)" = 7.4.0-@BASE@
+grep -qx 'CONFIG_RTC_HCTOSYS=y' /boot/config-$(uname -r)
+grep -qx 'CONFIG_RTC_HCTOSYS_DEVICE="rtc0"' /boot/config-$(uname -r)
+for name in mtk-pmic-wrap mt6397 rtc-mt6397; do
+    grep -q "/$name.ko$" "/lib/modules/$(uname -r)/modules.builtin"
+done
 test -x /usr/lib/@BASE@/nvdata
 test -s /usr/lib/firmware/7.4.0-@BASE@/txpowerctrl.cfg
 test ! -e /usr/lib/@BASE@/bt_bridge_syncfix.py

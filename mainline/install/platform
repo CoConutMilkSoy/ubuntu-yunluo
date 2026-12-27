@@ -7,8 +7,6 @@ modprobe mediatek-cpufreq-hw
 modprobe yun_guard
 modprobe i2c-mt65xx
 modprobe ktz8866
-modprobe mtk-pmic-wrap
-modprobe mt6397
 modprobe mt6358-regulator
 test -L /sys/bus/platform/devices/mt6358-regulator/driver
 modprobe mt6779-keypad

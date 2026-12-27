@@ -4,7 +4,6 @@
 set -eu
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 modprobe mt6359-auxadc
-modprobe rtc-mt6397
 modprobe yunluo-usb-power
 test -e /sys/class/power_supply/usb/online
 test -L /sys/bus/platform/devices/mt6358-rtc/driver

@@ -16,9 +16,13 @@ grep -qx 'CONFIG_MMC=m' "$b/.config"
 mkdir -p "$out"
 exec 8>"$out/.lock"
 flock 8
+pmic=("$b"/drivers/regulator/mt6358-regulator.ko)
+if grep -qx 'CONFIG_MTK_PMIC_WRAP=m' "$b/.config"; then
+    pmic+=("$b"/drivers/{soc/mediatek/mtk-pmic-wrap,mfd/mt6397}.ko)
+fi
 stamp=$({
     sha256sum "$b"/{.config,Module.symvers,include/config/kernel.release} packaging/connectivity.lock
-    sha256sum "$b"/drivers/{soc/mediatek/mtk-pmic-wrap,mfd/mt6397,regulator/mt6358-regulator}.ko \
+    sha256sum "${pmic[@]}" \
         "$b"/net/{wireless/cfg80211,rfkill/rfkill}.ko "$b/drivers/mmc/core/mmc_core.ko"
     find mainline/wifi -type f -print0 | sort -z | xargs -0 sha256sum
     "${CROSS_COMPILE}gcc" --version
@@ -76,7 +80,12 @@ for n in btif common bluetooth wlan_gen4m; do
         MTK_WLAN_SERVICE=yes WIFI_IP_SET=1 MTK_ANDROID_EMI=y MTK_PLATFORM=mt6789 \
         TARGET_BOARD_PLATFORM_WMT=mt6789 -j"${JOBS:-3}" modules
 done
-cp "$b"/drivers/{soc/mediatek/mtk-pmic-wrap,mfd/mt6397,regulator/mt6358-regulator}.ko \
+if grep -qx 'CONFIG_MTK_PMIC_WRAP=y' "$b/.config"; then
+    for old in "$out/mtk-pmic-wrap.ko" "$out/mt6397.ko"; do
+        if [[ -f $old ]]; then unlink "$old"; fi
+    done
+fi
+cp "${pmic[@]}" \
     "$x"/*/*.ko "$b"/net/{wireless/cfg80211,rfkill/rfkill}.ko "$b/drivers/mmc/core/mmc_core.ko" "$out/"
 rm -f "$out"/{bt_drv_connac1x,wmt_chrdev_wifi,connadp}.ko
 (cd "$out" && sha256sum ./*.ko > SHA256SUMS)

@@ -108,10 +108,10 @@ def package(dest, build_id):
         (base / "usb").write_text(usb.replace("temporary Ubuntu overlay", "installed Ubuntu system") +
                                    "trap - EXIT\n")
         (base / "usb").chmod(0o755)
-        ordered = ("mtk-pmic-wrap mt6397 mt6358-regulator mediatek mediatek-cpufreq-hw "
+        ordered = ("mt6358-regulator mediatek mediatek-cpufreq-hw "
                    "lvts_thermal panfrost ktz8866 i2c-mt65xx btif_drv wmt_drv "
                    "wlan_drv_gen4m_6789 mt6631_stp mt6358_battery yunluo-usb-power wusb3801 "
-                   "mt6359-auxadc rtc-mt6397 mt635x-efuse snd-soc-mt6366 "
+                   "mt6359-auxadc mt635x-efuse snd-soc-mt6366 "
                    "snd-soc-mt6789-afe snd-soc-sipa mt6789-mt6366 mtk-sp-spk-amp "
                    "mtk-afe-external mt6789-isp6s").split()
         (base / "ordered.conf").write_text("".join(f"blacklist {n}\n" for n in ordered))

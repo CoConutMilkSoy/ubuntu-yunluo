@@ -40,6 +40,8 @@ if [[ $1 == ubuntu || $1 == ubuntu-test || $1 == ubuntu-dev || $1 == ubuntu-inst
         profile+=(--installed)
         dtb=mt6789-xiaomi-yunluo-installed.dtb
         sed -i -e '/^# CONFIG_SWAP is not set$/d' -e '/^CONFIG_USB_MUSB_GADGET=y$/d' \
+            -e '/^# CONFIG_RTC_HCTOSYS is not set$/d' \
+            -e '/^CONFIG_MTK_PMIC_WRAP=m$/d' -e '/^CONFIG_MFD_MT6397=m$/d' \
             -e 's/^CONFIG_LOCALVERSION="-yunluo-mainline"$/CONFIG_LOCALVERSION="-yunluo-mainline-'"$revision"'"/' "$config"
         cat mainline/install/system.config >> "$config"
     fi
