@@ -1,0 +1,82 @@
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1652,0 +1653 @@
++ "serde_json",
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -45,0 +46 @@
++serde_json = "1"
+--- a/aperture/src/lib.rs
++++ b/aperture/src/lib.rs
+@@ -23,0 +24,3 @@
++mod display;
++mod mount;
++pub use mount::Mount;
+--- a/aperture/src/viewfinder.rs
++++ b/aperture/src/viewfinder.rs
+@@ -69,0 +70 @@
++        pub(crate) display: crate::display::Display,
+@@ -218,3 +218,0 @@
+-        fn class_init(klass: &mut Self::Class) {
+-            klass.set_layout_manager_type::<gtk::BinLayout>();
+-        }
+@@ -313,4 +311,2 @@
+-            let videoconvert_video = gst::ElementFactory::make("videoconvert")
+-                .build()
+-                .expect("Missing GStreamer Base Plug-ins");
+-            camerabin.set_property("video-filter", &videoconvert_video);
++            let video = crate::display::Display::filter(&self.display.video);
++            camerabin.set_property("video-filter", &video);
+@@ -325,4 +321,2 @@
+-            let videoconvert_image = gst::ElementFactory::make("videoconvert")
+-                .build()
+-                .expect("Missing GStreamer Base Plug-ins");
+-            camerabin.set_property("image-filter", &videoconvert_image);
++            let still = crate::display::Display::filter(&self.display.still);
++            camerabin.set_property("image-filter", &still);
+@@ -342,0 +337 @@
++            obj.watch_panel();
+@@ -430,0 +426,16 @@
++        fn measure(&self, axis: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
++            let axis = if self.obj().yunluo_mount().is_some_and(crate::Mount::swaps_axes) {
++                match axis {
++                    gtk::Orientation::Horizontal => gtk::Orientation::Vertical,
++                    _ => gtk::Orientation::Horizontal,
++                }
++            } else {
++                axis
++            };
++            self.offload.measure(axis, for_size)
++        }
++
++        fn size_allocate(&self, w: i32, h: i32, baseline: i32) {
++            self.display.allocate(&self.offload, w, h, baseline);
++        }
++
+@@ -568 +579,6 @@
+-            paintable.intrinsic_aspect_ratio()
++            let ratio = paintable.intrinsic_aspect_ratio();
++            if ratio > 0. && self.yunluo_mount().is_some_and(crate::Mount::swaps_axes) {
++                1. / ratio
++            } else {
++                ratio
++            }
+@@ -823,0 +840 @@
++        self.update_mount();
+@@ -832,0 +850 @@
++            self.update_mount();
+@@ -863,0 +882 @@
++        self.update_mount();
+@@ -1219 +1238,3 @@
+-        let is_front_camera = !matches!(camera.location(), crate::CameraLocation::Back);
++        self.update_mount();
++        let is_front_camera = camera.yunluo_sensor().is_none()
++            && !matches!(camera.location(), crate::CameraLocation::Back);
+--- a/src/widgets/mod.rs
++++ b/src/widgets/mod.rs
+@@ -7,0 +8 @@
++mod focus;
+--- a/src/widgets/camera.rs
++++ b/src/widgets/camera.rs
+@@ -204,0 +205 @@
++            super::super::focus::attach(&self.viewfinder, &self.flash_bin);

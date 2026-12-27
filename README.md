@@ -84,6 +84,7 @@ git lfs pull --include='runtime/base/ubuntu-26.04-gnome50-arm64.tar.zst'
 - [x] 内置扬声器和双麦克风录音
 - [x] 实体音量加减键和 GNOME 音量调节
 - [x] 前后摄像头硬件 ISP 和 GNOME 相机切换
+- [x] GNOME 相机后摄点按对焦、四向旋转和照片方向校正
 - [x] V4L2 Media Controller、ISP 直接写入采集队列、redmiaiq 热调与模组 EEPROM 校准
 - [x] ISP 调试台、实拍 A/B 与平板端 IQ 部署
 - [ ] ISP6s 多帧、HDR 和原厂动态场景处理的完整验证

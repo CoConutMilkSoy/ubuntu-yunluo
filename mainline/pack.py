@@ -21,6 +21,26 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def pack_snapshot(runtime, checks, output):
+    """Ship the camera with a complete, pinned offline package set."""
+    names = [line.split("  ", 1)[1] for line in checks if "  snapshot/" in line]
+    if not names or not any(n.startswith("snapshot/gnome-snapshot_") for n in names):
+        raise SystemExit("Missing GNOME Camera packages")
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        files = [HERE / "install/snapshot"]
+        for name in names:
+            src = runtime / name
+            if (src.parent != runtime / "snapshot" or src.suffix != ".deb" or
+                    f"{digest(src)}  {name}" not in checks):
+                raise SystemExit(f"GNOME Camera package failed verification: {name}")
+            files.append(src)
+        for src in files:
+            shutil.copyfile(src, Path(tmp) / (src.name if src.suffix else "install"))
+        subprocess.run(["tar", "--format=gnu", "--owner=0", "--group=0", "--mtime=@0",
+                        "--mode=0644", "--sort=name", "-cf", output.resolve(), "-C", tmp,
+                        "install", *sorted(src.name for src in files[1:])], check=True)
+
+
 def lk_kernel(out, target):
     # L83 LK reads SCP firmware in parallel with inflate. The small diagnostic
     # Image finishes first and LK aborts during its second SCP read. Keep the
@@ -182,12 +202,17 @@ def build(ubuntu, development=False, installed=False):
             raise SystemExit("GNOME Control Center failed verification")
         shutil.copyfile(src, out / settings)
         outputs.append(settings)
+        pack_snapshot(runtime, checks, out / "yunluo-snapshot.tar")
+        outputs.append("yunluo-snapshot.tar")
     (out / "SHA256SUMS").write_text("".join(
         f"{digest(out / name)}  {name}\n" for name in outputs))
     print(out / image)
 
 
 if __name__ == "__main__":
+    # Repacking just the offline desktop bundle must not change cpio/tar
+    # permissions or image digests relative to the regular build.sh path.
+    os.umask(0o022)
     parser = argparse.ArgumentParser()
     parser.add_argument("--ubuntu", action="store_true")
     parser.add_argument("--development", action="store_true")

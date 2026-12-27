@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Install the camera and only missing runtime dependencies. No network,
+# dependency removals, downgrades, or changes to third-party Snapshot builds.
+set -euo pipefail
+cd "$(dirname "$0")"
+export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+version() {
+    dpkg-query -W -f='${db:Status-Status} ${Version}' "$1" 2>/dev/null || :
+}
+case $(version gnome-snapshot) in
+    'installed 50.0-0ubuntu1+yunluo1') exit 0 ;;
+    'installed 50.0-0ubuntu1'|'not-installed '*|'config-files '*|'') ;;
+    'installed '*) echo "Keeping locally installed GNOME Camera"; exit 0 ;;
+    *) echo "Repair incomplete gnome-snapshot installation before upgrading" >&2; exit 1 ;;
+esac
+pkgs=("$PWD/gnome-snapshot_50.0-0ubuntu1+yunluo1_arm64.deb")
+test -s "${pkgs[0]}"
+for file in ./*.deb; do
+    name=${file#./}
+    name=${name%%_*}
+    if [[ $name != gnome-snapshot && $(version "$name") != 'installed '* ]]; then
+        pkgs+=("$PWD/${file#./}")
+    fi
+done
+mkdir -p empty
+touch empty.list
+apt-get -o Dir::Etc::sourcelist="$PWD/empty.list" -o Dir::Etc::sourceparts="$PWD/empty" \
+    -o Dpkg::Use-Pty=0 --no-remove --no-install-recommends -y install "${pkgs[@]}"
+[[ $(version gnome-snapshot) == 'installed 50.0-0ubuntu1+yunluo1' ]]

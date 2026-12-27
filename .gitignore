@@ -42,6 +42,7 @@ modules.order
 .env*
 # Versioned target runtime, not compiler or build caches
 !/runtime/packages/*.deb
+!/runtime/snapshot/*.deb
 !/runtime/ubuntu/*.tar.xz
 !/runtime/firmware/*.bin
 

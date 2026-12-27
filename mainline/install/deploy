@@ -54,6 +54,9 @@ case $(dpkg-query -W -f='${Version}' gnome-control-center) in
     1:50.3-0ubuntu0.3+yunluo2) ;;
     *) echo "Keeping locally installed GNOME Control Center" ;;
 esac
+mkdir "$stage/snapshot"
+tar -xf yunluo-snapshot.tar --no-same-owner -C "$stage/snapshot"
+bash "$stage/snapshot/install"
 # The generator is published last and only activates on the installed 7.4 image.
 for path in "${pending[@]}"; do
     mv -T "$stage/$path" "/$path"

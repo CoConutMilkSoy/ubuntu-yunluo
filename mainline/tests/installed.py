@@ -31,6 +31,8 @@ for n in $($bb seq 1 100); do
 done
 $bb mount -t ext4 /dev/vda1 /guest
 $bb tar -xf /provision.tar -C /guest
+$bb mkdir /guest/var/lib/snapshot-qa
+$bb tar -xf /snapshot.tar -C /guest/var/lib/snapshot-qa
 echo '/dev/vda1 / ext4 defaults,noatime,errors=remount-ro 0 1' >/guest/etc/fstab
 $bb cp /persist-check /guest/usr/local/sbin/persist-check
 $bb cp /persist-check.service /guest/etc/systemd/system/persist-check.service
@@ -64,6 +66,17 @@ test ! -e "$camera/worker.py"
 if grep -q '@[A-Z]*@' /usr/lib/@BASE@/units/*.service; then exit 1; fi
 grep -qx 'ExecStart=/usr/lib/@BASE@/camera/redmiaiq' /usr/lib/@BASE@/units/yunluo-mainline-camera.service
 "$camera/redmiaiq" --check --defaults "$camera/iqfiles" --iq-dir "$camera/iqfiles"
+if test -f /var/lib/snapshot-qa/install; then
+    bash /var/lib/snapshot-qa/install
+    bash /var/lib/snapshot-qa/install
+    rm -rf -- /var/lib/snapshot-qa
+fi
+test "$(dpkg-query -W -f='${Version}' gnome-snapshot)" = 50.0-0ubuntu1+yunluo1
+test -x /usr/bin/snapshot && test -f /usr/share/snapshot/resources.gresource
+test -z "$(dpkg -V gnome-snapshot)"
+grep -q 'serde_json' /usr/share/doc/gnome-snapshot/copyright
+if ldd /usr/bin/snapshot | grep -q 'not found'; then exit 1; fi
+test -z "$(dpkg --audit)"
 for module in wlan_drv_gen4m_6789 mt6631-stp mt6789-isp6s videobuf2-dma-contig mtk_iommu mtk-smi yunluo-bma4xy mt6779-keypad mtk-pmic-keys mt6789-mt6366; do
     modprobe --show-depends "$module" >/dev/null
 done
@@ -122,8 +135,9 @@ def main():
             p.write_text(data)
             p.chmod(0o755 if name != "persist-check.service" else 0o644)
         os.link(PACKAGE, tmp / "provision.tar")
+        os.link(PACKAGE.with_name("yunluo-snapshot.tar"), tmp / "snapshot.tar")
         prefix = subprocess.check_output(["cpio", "--quiet", "-o", "-H", "newc", "--owner=0:0"],
-                    input=b"yunluo\nyunluo/qa\npersist-check\npersist-check.service\nprovision.tar\n",
+                    input=b"yunluo\nyunluo/qa\npersist-check\npersist-check.service\nprovision.tar\nsnapshot.tar\n",
                     cwd=tmp)
         (tmp / "initrd").write_bytes(prefix + raw)
         put(tmp / "test.dtb", "/chosen", "linux,initrd-end", hex(INITRD + len(raw) + len(prefix)))
