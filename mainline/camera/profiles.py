@@ -3,6 +3,7 @@
 """Split the verified L83 jobs into immutable hardware setup and editable IQ."""
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import struct
 import sys
@@ -16,6 +17,7 @@ HASHES = {
     "p2.json": "afda5cc4b9c53642efe93acf50be18f459520f091efa4e4ece4a2bf5c7b11da7",
 }
 SENSORS = ("gc08a3", "hi846")
+EXPOSURE_STOPS = 5
 
 
 def fixture(name, digest):
@@ -30,6 +32,31 @@ def verified(name):
     if sha256(data).hexdigest() != HASHES[name]:
         raise ValueError(f"Unrecognised ISP6s layout in {name}")
     return data
+
+
+def exposure_program(rows, stops=EXPOSURE_STOPS):
+    """Pick logarithmically spaced exposure energies, preserving both endpoints."""
+    def energy(row):
+        microseconds, analogue, digital = row
+        return microseconds * (analogue / 16) * digital
+
+    if len(rows) < stops or stops < 2:
+        raise ValueError("Not enough factory exposure rows")
+    energies = [energy(row) for row in rows]
+    first, last = energies[0], energies[-1]
+    if not (0 < first < last and len(set(energies)) >= stops):
+        raise ValueError("Exposure energy must increase")
+    chosen = []
+    previous = -1
+    for stop in range(stops):
+        target = first * (last / first) ** (stop / (stops - 1))
+        index = min(range(previous + 1, len(rows)),
+                    key=lambda i: abs(math.log(energies[i] / target)))
+        chosen.append(rows[index])
+        previous = index
+    if chosen[-1] != rows[-1]:
+        raise ValueError("Last exposure stop must be the factory maximum")
+    return chosen
 
 
 def job(slot):
@@ -85,7 +112,8 @@ def profile(slot, regs, records, layout):
         raise ValueError("Preview scene disagrees with sensor defaults")
     iq = {
         "version": 1, "sensor": t["sensor"], "mode": "1632x1224",
-        "ae": {"target": t["target"], "program": t["exposure"], "max_bv": meter["max_bv"]},
+        "ae": {"target": t["target"], "program": exposure_program(t["exposure"]),
+               "max_bv": meter["max_bv"]},
         "awb": {"illuminants": t["awb"], "calibrate": True, "cct": meter["cct"]},
         "af": {"positions": t["focus"]},
         "lsc": {"source": "eeprom", "ratio": 32},

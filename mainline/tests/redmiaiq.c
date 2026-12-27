@@ -91,7 +91,7 @@ static void selftest(struct iq_profile *iq)
 			.analogue = 64, .digital = 1024, .exposure = 740, .black = 16,
 			.red = 780, .green = 512, .blue = 880, .focus = iq->slot ? 0 : 214,
 		},
-		.samples = 100, .valid = 100, .green_sum = 5000, .green_valid_sum = 5000,
+		.samples = 100, .valid = 100, .green_sum = 3000, .green_valid_sum = 3000,
 		.red_sum = 2200, .blue_sum = 2100,
 	};
 
@@ -113,6 +113,7 @@ static void selftest(struct iq_profile *iq)
 	invalid(iq, NULL, "ynr_lut", json_incref(lut));
 
 	aiq_prepare(&a, iq, &st);
+	assert(iq->count == 5);
 	assert(!a.params.settings.lsc);
 	st.calibration.valid = REDMI_CAL_LSC;
 	for (unsigned i = 0; i < ARRAY_LEN(st.calibration.gain); i++)

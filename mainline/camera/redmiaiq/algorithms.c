@@ -73,11 +73,27 @@ static unsigned nearest(const struct iq_profile *iq, double energy)
 	return row;
 }
 
-static unsigned current_row(const struct iq_profile *iq, const struct redmi_isp_settings *s)
+static double measured_energy(const struct iq_profile *iq, const struct redmi_isp_settings *s)
 {
 	double line_us = iq->slot ? 3800.0 / 288.0 : 3640.0 / 280.0;
 
-	return nearest(iq, s->exposure * line_us * s->analogue * s->digital);
+	return s->exposure * line_us * s->analogue * s->digital;
+}
+
+static unsigned current_row(const struct iq_profile *iq, const struct redmi_isp_settings *s)
+{
+	return nearest(iq, measured_energy(iq, s));
+}
+
+/* LV is based on exposure energy, independent of how many program rows an
+ * IQ file retains. Each factory row is 0.1 EV.
+ */
+static double program_position(const struct iq_profile *iq, double energy)
+{
+	double first = iq->program[0].energy;
+	double last = iq->program[iq->count - 1].energy;
+
+	return clamp(10 * log2(energy / first), 0, 10 * log2(last / first));
 }
 
 static void expose(struct aiq *a, const struct redmi_isp_stats *st)
@@ -185,12 +201,12 @@ const struct redmi_isp_params *aiq_process(struct aiq *a, const struct redmi_isp
 	p->sequence = st->frame;
 	expose(a, st);
 	balance(a, st);
-	/* One exposure-program step is 0.1 EV. At the ends of the table
-	 * compensate for residual under/overexposure using the RAW meter.
+	/* At the ends of the exposure table compensate for residual
+	 * under/overexposure using the RAW meter.
 	 */
-	unsigned row = current_row(iq, s);
+	double row = program_position(iq, measured_energy(iq, s));
 	double brightness = a->level * s->digital / (1024.0 * iq->target);
-	a->lv = iq->max_bv + 50 - (int)row + lround(10 * log2(brightness));
+	a->lv = iq->max_bv + 50 - lround(row) + lround(10 * log2(brightness));
 	unsigned i = fmin(floor(a->white), iq->lights - 2);
 	double fraction = a->white - i;
 	a->cct = lround(1.0 / ((1.0 - fraction) / iq->cct[i] + fraction / iq->cct[i + 1]));
