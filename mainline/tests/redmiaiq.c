@@ -134,6 +134,7 @@ static void selftest(struct iq_profile *iq)
 	st.settings.stream--;
 	st.flags = REDMI_AE_AUTO | REDMI_AWB_AUTO | REDMI_AF_AUTO;
 	unsigned start = a.index;
+	bool smooth = false;
 	for (st.frame = 1; st.frame <= 180; st.frame++) {
 		unsigned before = a.index;
 		p = aiq_process(&a, &st);
@@ -141,12 +142,21 @@ static void selftest(struct iq_profile *iq)
 		assert(abs((int)a.index - (int)before) <= 1);
 		assert(p->settings.red >= 256 && p->settings.blue <= 2048);
 		assert(!(p->settings.hlr & ~0x71f1f));
+		bool anchor = false;
+		for (unsigned i = 0; i < iq->count; i++) {
+			const struct exposure *e = &iq->program[i];
+			if (p->settings.exposure == e->lines && p->settings.analogue == e->analogue &&
+			    p->settings.digital == e->digital)
+				anchor = true;
+		}
+		smooth |= !anchor;
 		st.settings = p->settings;
 		if (!iq->slot) {
 			st.af[5][7].fine = 10000 - 20 * abs((int)st.settings.focus - (int)iq->focus[8]);
 			st.af[5][7].coarse = 20000;
 		}
 	}
+	assert(smooth);
 	assert(a.index > start);
 	if (iq->slot)
 		assert(st.settings.focus == 0);

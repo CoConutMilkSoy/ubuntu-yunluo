@@ -86,7 +86,8 @@ struct aiq {
 	struct af_state af;
 	double estimates[2][5];
 	unsigned samples, index, goal;
-	double white, white_goal, level;
+	double white, white_goal, level, ae_ev;
+	bool ae_auto;
 	int lv, cct;
 	int history[2][9];
 	unsigned iso;
