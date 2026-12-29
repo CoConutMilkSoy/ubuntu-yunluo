@@ -26,3 +26,12 @@ for direction in ("h", "l"):
     assert "algo->soc" not in handler
     assert f"DIV_ROUND_CLOSEST(delta_car_bat0 * UNIT_TRANS_100, algo->{direction}t_gap)" in handler
 print("L83 gauge UI: both directions use the same capacity per percentage point OK")
+
+# On v40 the BMS exposed Android daemon values (zero until EOC) even
+# though the kernel gauge already had a valid temperature-adjusted QUSE.
+driver = Path(sys.argv[1]).with_name("mtk_battery.c").read_text()
+for supply in ("battery", "bms"):
+    getter = driver.split(f"static int {supply}_psy_get_property(", 1)[1].split("\n}", 1)[0]
+    full = getter.split("case POWER_SUPPLY_PROP_CHARGE_FULL:", 1)[1].split("case ", 1)[0]
+    assert full.strip() == "return l83_charge_uah(gm, 100, val);", supply
+print("L83 gauge: battery and BMS use the same kernel charge estimate OK")

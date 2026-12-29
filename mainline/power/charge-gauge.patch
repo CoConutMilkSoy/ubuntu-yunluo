@@ -21,24 +21,61 @@
 -	return rc;
 +	return prop == POWER_SUPPLY_PROP_CHARGE_CONTROL_LIMIT ||
 +	       prop == POWER_SUPPLY_PROP_CYCLE_COUNT;
-@@ -543,5 +530 @@
+@@ -496,0 +484,12 @@
++/* Kernel QUSE is in 0.1 mAh. Both power supplies expose microamp-hours. */
++static int l83_charge_uah(struct mtk_battery *gm, int percent,
++			  union power_supply_propval *val)
++{
++	int quse = READ_ONCE(gm->algo.quse_tb1);
++
++	if (quse <= 0 || quse > INT_MAX / 100 || percent < 0 || percent > 100)
++		return -ENODATA;
++	val->intval = quse * percent;
++	return 0;
++}
++
+@@ -543,5 +542 @@
 -		if (gm->fake_cycle_count) {
 -			val->intval = gm->fake_cycle_count;
 -			break;
 -		}
 -		val->intval = gm->bat_cycle;
 +		val->intval = READ_ONCE(gm->bat_cycle);
-@@ -620,2 +603,2 @@
+@@ -620,2 +615,2 @@
 -		if (ret == -EHOSTDOWN)
 -			val->intval = gm->ibat * 100;
 +		if (ret < 0)
 +			return -ENODATA;
-@@ -677,2 +660,2 @@
+@@ -640,0 +636 @@
++		return l83_charge_uah(gm, 100, val);
+@@ -642,20 +638 @@
+-		if (gm->algo.active) {
+-			/* Kernel gauge's temperature-adjusted usable capacity is
+-			 * in 0.1 mAh. Report uAh; do not alter the gauge state.
+-			 */
+-			int quse = READ_ONCE(gm->algo.quse_tb1);
+-			int percent = psp == POWER_SUPPLY_PROP_CHARGE_FULL ?
+-				100 : battery_display_capacity(gm);
+-
+-			if (quse <= 0 || quse > INT_MAX / 100 ||
+-			    percent < 0 || percent > 100)
+-				return -ENODATA;
+-			val->intval = quse * percent;
+-		} else if (psp == POWER_SUPPLY_PROP_CHARGE_FULL) {
+-			val->intval = gm->algo_qmax * gm->aging_factor / 100;
+-		} else {
+-			val->intval = gm->ui_soc *
+-				gm->fg_table_cust_data.fg_profile[
+-					gm->battery_id].q_max * 1000 / 100;
+-		}
+-		break;
++		return l83_charge_uah(gm, battery_display_capacity(gm), val);
+@@ -677,2 +654,2 @@
 -		if (ret == -EHOSTDOWN)
 -			val->intval = gm->vbat;
 +		if (ret < 0)
 +			return -ENODATA;
-@@ -686,5 +669,6 @@
+@@ -686,5 +663,6 @@
 -		if (gm->fake_tbat) {
 -			val->intval = gm->fake_tbat;
 -			break;
@@ -50,24 +87,29 @@
 +		if (temp == -EHOSTDOWN)
 +			return -ENODATA;
 +		val->intval = temp * 10;
-@@ -729 +713 @@
+@@ -729 +707 @@
 -		val->intval = gm->thermal_level;
 +		val->intval = READ_ONCE(gm->thermal_level);
-@@ -779 +763,3 @@
+@@ -779 +757,3 @@
 -		gm->thermal_level = val->intval;
 +		if (val->intval < -16 || val->intval > 15)
 +			return -ERANGE;
 +		WRITE_ONCE(gm->thermal_level, val->intval);
-@@ -790 +776,4 @@
+@@ -790 +770,4 @@
 -		gm->fake_cycle_count = val->intval;
 +		/* Restore only a monotonic count from the persistent discharge log. */
 +		if (val->intval < READ_ONCE(gm->bat_cycle) || val->intval > 100000)
 +			return -ERANGE;
 +		WRITE_ONCE(gm->bat_cycle, val->intval);
-@@ -931 +920 @@
+@@ -818,3 +801 @@
+-		pr_err("[bms] gm.algo_qmax:%d gm.aging_factor:%d\n", gm->algo_qmax, gm->aging_factor);
+-		val->intval = gm->algo_qmax * gm->aging_factor / 100;
+-		break;
++		return l83_charge_uah(gm, 100, val);
+@@ -931 +912 @@
 -				bm_err("%s chr plug out\n");
 +				bm_err("%s chr plug out\n", __func__);
-@@ -1107,2 +1096,2 @@
+@@ -1107,2 +1088,2 @@
 -		if (ret == -EHOSTDOWN)
 -			return ret;
 +		if (ret < 0 || bat_temperature_volt < 50 || bat_temperature_volt > 2750)

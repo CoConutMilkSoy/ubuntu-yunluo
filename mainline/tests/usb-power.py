@@ -15,6 +15,23 @@ def require(ok, reason):
         raise RuntimeError(reason)
 
 
+def check_charge(power):
+    battery = power / "battery"
+    # QUSE changes with temperature. Compare within one stable snapshot.
+    for _ in range(5):
+        full = int(read(battery, "charge_full"))
+        soc = int(read(battery, "capacity"))
+        bms = int(read(power / "bms", "charge_full"))
+        counter = int(read(battery, "charge_counter"))
+        if full == int(read(battery, "charge_full")) and soc == int(read(battery, "capacity")):
+            require(full > 0 and bms == full, f"charge_full: battery={full}, bms={bms}")
+            require(counter * 100 == full * soc, f"charge_counter={counter}, full={full}, soc={soc}")
+            print(f"battery and BMS {full} µAh, counter {counter} µAh at {soc}%")
+            return
+        time.sleep(.1)
+    raise RuntimeError("no stable battery snapshot")
+
+
 def main():
     power = Path("/sys/class/power_supply")
     battery, usb = power / "battery", power / "usb"
@@ -55,6 +72,7 @@ def main():
                 f"UPower {prop}: {value}, expected {expected}")
     print(f"battery {capacity}%, UPower present, USB device/sink, boost off, "
           f"{read(port, 'orientation')}, {read(usb, 'voltage_now')} uV")
+    check_charge(power)
 
 
 if __name__ == "__main__":
