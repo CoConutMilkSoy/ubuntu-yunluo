@@ -62,7 +62,7 @@ for path in "${pending[@]}"; do
     mv -T "$stage/$path" "/$path"
 done
 (cd / && sha256sum --quiet --strict -c "/usr/lib/$base/SHA256SUMS")
-for name in mt6789-isp6s videobuf2-dma-contig mtk_iommu mtk-smi yunluo-bma4xy mt6779-keypad mtk-pmic-keys mediatek panfrost yun_guard wlan_drv_gen4m_6789 mt6631-stp wusb3801 yunluo-usb-power; do
+for name in mt6789-isp6s videobuf2-dma-contig mtk_iommu mtk-smi bma4xy-spi mt6779-keypad mtk-pmic-keys mediatek panfrost yun_guard wlan_drv_gen4m_6789 mt6631-stp wusb3801 yunluo-usb-power; do
     modprobe -S "$release" --show-depends "$name" >/dev/null
 done
 sync

@@ -1,0 +1,33 @@
+--- a/drivers/iio/accel/Kconfig
++++ b/drivers/iio/accel/Kconfig
+@@ -278,0 +279,11 @@
++config BMA4XY_SPI
++	tristate "Bosch BMA4xy accelerometer on Xiaomi L83"
++	depends on SPI
++	select REGMAP
++	select IIO_BUFFER
++	select IIO_TRIGGERED_BUFFER
++	help
++	  Enable the SPI accelerometer on the Redmi Pad when the AP owns
++	  the sensor bus. Direct reads and timestamped scans are supported.
++	  If built as a module the driver is called bma4xy-spi.
++
+--- a/drivers/iio/accel/Makefile
++++ b/drivers/iio/accel/Makefile
+@@ -33,0 +34 @@
++obj-$(CONFIG_BMA4XY_SPI) += bma4xy-spi.o
+--- a/drivers/input/misc/Kconfig
++++ b/drivers/input/misc/Kconfig
+@@ -1025,0 +1026,8 @@
++config INPUT_YUNLUO_TABLET_MODE
++	bool "Xiaomi Redmi Pad fixed tablet posture"
++	depends on OF
++	help
++	  Report SW_TABLET_MODE on the fixed slate variant of Xiaomi L83.
++	  This has no effect on other machines and is independent of the
++	  accelerometer and of attached pointing devices.
++
+--- a/drivers/input/misc/Makefile
++++ b/drivers/input/misc/Makefile
+@@ -99,0 +100 @@
++obj-$(CONFIG_INPUT_YUNLUO_TABLET_MODE)	+= yunluo-tablet-mode.o

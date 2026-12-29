@@ -59,7 +59,10 @@ test ! -e /usr/lib/@BASE@/bt_bridge_syncfix.py
 test ! -e /usr/lib/@BASE@/wmt_launcher.py
 test ! -e /usr/lib/@BASE@/otg
 test ! -e /usr/lib/@BASE@/units/yunluo-mainline-otg.service
-for module in wusb3801 yunluo-usb-power; do
+grep -qx 'CONFIG_INPUT_YUNLUO_TABLET_MODE=y' /boot/config-$(uname -r)
+test ! -e "/lib/modules/$(uname -r)/extra/yunluo-bma4xy.ko"
+modprobe --show-depends spi:yunluo-bma4xy | grep -q 'kernel/drivers/iio/accel/bma4xy-spi.ko'
+for module in wusb3801 yunluo-usb-power bma4xy-spi; do
     modprobe --show-depends "$module" >/dev/null
     modinfo -n "$module" | grep -q '/kernel/drivers/'
 done
@@ -82,7 +85,7 @@ test -z "$(dpkg -V gnome-snapshot)"
 grep -q 'serde_json' /usr/share/doc/gnome-snapshot/copyright
 if ldd /usr/bin/snapshot | grep -q 'not found'; then exit 1; fi
 test -z "$(dpkg --audit)"
-for module in wlan_drv_gen4m_6789 mt6631-stp mt6789-isp6s videobuf2-dma-contig mtk_iommu mtk-smi yunluo-bma4xy mt6779-keypad mtk-pmic-keys mt6789-mt6366; do
+for module in wlan_drv_gen4m_6789 mt6631-stp mt6789-isp6s videobuf2-dma-contig mtk_iommu mtk-smi bma4xy-spi mt6779-keypad mtk-pmic-keys mt6789-mt6366; do
     modprobe --show-depends "$module" >/dev/null
 done
 test ! -e /run/systemd/generator.early/yunluo-mainline-platform.service

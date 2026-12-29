@@ -63,7 +63,6 @@ def package(dest, build_id):
             folder = OUT / "guard" if name == "yun_guard" else OUT.parent / "radio"
             install_file(folder / ko, modules / "extra" / ko)
         install_file(OUT.parent / "power/mt6358_battery.ko", modules / "extra/mt6358_battery.ko")
-        install_file(OUT / "motion/yunluo-bma4xy.ko", modules / "extra/yunluo-bma4xy.ko")
         camera = OUT / "camera"
         install_file(camera / "redmiaiq", base / "camera/redmiaiq", 0o755)
         for name in ("gc08a3.json", "hi846.json", "fields.json"):
@@ -79,7 +78,7 @@ def package(dest, build_id):
         subprocess.run(["depmod", "-b", root, "-F", OBJ / "System.map", "-e", RELEASE],
                        check=True)
         for name in ("mt6789-isp6s", "videobuf2-dma-contig", "mtk_iommu", "mtk-smi",
-                     "yunluo-bma4xy", "mt6779-keypad", "mtk-pmic-keys", "panfrost", "mtk-pmic-wrap", "yun_guard", "wlan_drv_gen4m_6789",
+                     "bma4xy-spi", "mt6779-keypad", "mtk-pmic-keys", "panfrost", "mtk-pmic-wrap", "yun_guard", "wlan_drv_gen4m_6789",
                      "mt6631-stp", "mediatek", "novatek-nt36523", "mt6358_battery",
                      "yunluo-usb-power", "wusb3801", "mt6359-auxadc", "rtc-mt6397",
                      "snd-soc-mt6366", "snd-soc-mt6789-afe", "snd-soc-sipa", "mt6789-mt6366"):

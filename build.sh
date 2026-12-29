@@ -106,10 +106,6 @@ if [[ $1 == ubuntu-dev || $1 == ubuntu-install ]]; then
     if [[ $1 == ubuntu-install ]]; then
         JOBS="$jobs" mainline/power/build.sh
         JOBS="$jobs" mainline/audio/build.sh
-        motion="$out/motion"
-        mkdir -p "$motion"
-        cp mainline/motion/{Makefile,yunluo-bma4xy.c} "$motion/"
-        "${kmake[@]}" M="$motion" modules
         mainline/camera/build.sh
     fi
 fi

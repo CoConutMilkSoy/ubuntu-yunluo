@@ -61,9 +61,20 @@ def check_motion():
     device = next(devices.glob("*/in_accel_x_raw")).parent
     scale = float((device / "in_accel_scale").read_text())
     axes = [device / f"in_accel_{axis}_raw" for axis in "xyz"]
+    # Since v40 the driver exposes chip axes. Match iio-sensor-proxy's
+    # panel coordinates without applying the rotation twice on old kernels.
+    matrix = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+    for attr in ("in_accel_mount_matrix", "in_mount_matrix", "mount_matrix"):
+        path = device / attr
+        if path.exists():
+            matrix = tuple(tuple(map(float, row.split(","))) for row in path.read_text().split(";"))
+            if len(matrix) != 3 or any(len(row) != 3 for row in matrix):
+                raise RuntimeError("Invalid IIO mount matrix")
+            break
     samples = []
     for _ in range(40):
-        samples.append(tuple(int(f.read_text()) * scale for f in axes))
+        vector = [int(f.read_text()) * scale for f in axes]
+        samples.append(tuple(sum(v * k for v, k in zip(vector, row)) for row in matrix))
         time.sleep(0.05)
     print(
         (device / "name").read_text().strip(),

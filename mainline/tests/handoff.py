@@ -247,9 +247,17 @@ def run():
                               for addr in ("11eb2000", "11eb1000")], "wrong sensor buses")
             print("LK handoff: camera buses, CSI apertures and ISP DMA ports OK")
             spi = "/soc/spi@11012000"
+            accel = spi + "/accelerometer@0"
             require(get(result, spi, "interrupts", "u") == "0 193 4" and
-                    get(result, spi + "/accelerometer@0", "compatible", "s")
+                    get(result, accel, "compatible", "s")
                     == "xiaomi,yunluo-bma4xy", "wrong accelerometer SPI mapping")
+            require(get(result, "/", "chassis-type", "s") == "tablet" and
+                    get(result, accel, "mount-matrix", "s") == "0 1 0 1 0 0 0 0 1",
+                    "wrong tablet posture or accelerometer axes")
+            for edge, delay in (("setup", 200), ("hold", 200), ("inactive", 2000)):
+                require(get(result, accel, f"spi-cs-{edge}-delay-ns", "u") == str(delay),
+                        f"wrong BMA4xy chip select {edge} timing")
+            print("LK handoff: tablet posture, BMA4xy matrix and SPI timing OK")
             require(get(result, "/soc/spi@1100a000/touchscreen@0", "panel", "u") ==
                     get(result, "/soc/panel@14013000", "phandle", "u"),
                     "touch controller must follow the L83 panel")

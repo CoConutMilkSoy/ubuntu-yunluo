@@ -17,6 +17,10 @@ UBUNTU = HERE / "ubuntu"
 # Earlier managed trees lack backups for newly added driver hooks. Import
 # them only if they match the pinned upstream source.
 PLATFORM_HOOKS = {
+    "drivers/iio/accel/Kconfig": "8951e5361fa7ff24918451b2cf89ac0eeff2d6f782d8743c233f83e0f56f27c6",
+    "drivers/iio/accel/Makefile": "029911b13fc79ccd8225bc7da29ddd1e26528c842bd4f20facb367b39eabc71c",
+    "drivers/input/misc/Kconfig": "68d9ddcd85092a43401cde5f18889f2d82bb24e6a13cc03d517d05d893a0b506",
+    "drivers/input/misc/Makefile": "53680283e40ac39dbb9db0d6a883529092987170daa4d4d5c3a0ce9baa654e47",
     "drivers/usb/typec/wusb3801.c": "db1a846b785b0ebf3f40e30a933e08fdbfde325ded7c7e770a609a516bdc66d0",
     "drivers/power/supply/Kconfig": "416f7243500f0c7375d0856398601e1efdf34b8568392c88c75f62f955e5a0b2",
     "drivers/power/supply/Makefile": "c9c2fa9cfa4a27e60476fab2410252b50099035e567e02698e9a90b3aa3608b8",
@@ -126,13 +130,17 @@ def prepare(ubuntu, installed=False):
             patches.extend([UBUNTU / "platform.patch", UBUNTU / "gpu-time.patch",
                             HERE / "wifi/hci.patch"])
         if installed:
-            patches.extend([HERE / "camera/media.patch", HERE / "power/port.patch"])
+            patches.extend([HERE / "camera/media.patch", HERE / "power/port.patch",
+                            HERE / "motion/iio.patch"])
         for patch in patches:
             subprocess.run(["patch", "-s", "--batch", "--fuzz=0", "-p1", "-d", staging,
                             "-i", patch], check=True)
         for name in HOOKS:
             update(Path(staging) / name, KERNEL / name)
         if installed:
+            for name, directory in (("bma4xy-spi.c", "drivers/iio/accel"),
+                                    ("yunluo-tablet-mode.c", "drivers/input/misc")):
+                update(HERE / "motion" / name, KERNEL / directory / name)
             power = HERE / "power"
             target = KERNEL / "drivers/power/supply/yunluo"
             target.mkdir(exist_ok=True)
